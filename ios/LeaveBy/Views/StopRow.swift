@@ -19,9 +19,9 @@ struct StopRow: View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
                 .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.secondary))
+                .background(Circle().fill(Color(.tertiarySystemFill)))
                 .frame(width: 30)
 
             VStack(alignment: .leading, spacing: 14) {

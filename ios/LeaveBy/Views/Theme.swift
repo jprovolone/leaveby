@@ -42,11 +42,16 @@ struct SectionTitle: View {
     let systemImage: String
 
     var body: some View {
-        Label(title, systemImage: systemImage)
-            .font(.headline)
-            .foregroundStyle(.primary)
-            .textCase(nil)
-            .padding(.top, 6)
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.secondary)
+
+            Text(title)
+                .foregroundStyle(.primary)
+        }
+        .font(.headline)
+        .textCase(nil)
+        .padding(.top, 6)
     }
 }
 
