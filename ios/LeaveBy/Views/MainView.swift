@@ -26,6 +26,11 @@ struct MainView: View {
 
     var body: some View {
         Map(position: $camera) {
+            // Routes you did not pick, thin and grey, under the chosen ones.
+            ForEach(model.plan?.legs ?? []) { leg in
+                alternateLines(for: leg)
+            }
+
             ForEach(model.plan?.legs ?? []) { leg in
                 if !leg.path.isEmpty {
                     routeLine(leg.path.map { $0.clCoordinate }, color: Brand.mapColor(for: leg.trafficLevel))
@@ -91,9 +96,8 @@ struct MainView: View {
     // MARK: Route lines
 
     /// One leg of the route, drawn the way Apple Maps does it: a light casing
-    /// underneath and a narrower line on top. The line is our own, not MapKit's traffic
-    /// layer, so it stays visible when you zoom in: blue when the road is clear, orange
-    /// or red when traffic slows this drive.
+    /// underneath and a narrower line on top. One colour per drive: blue when the road is
+    /// clear, orange or red when traffic slows this drive.
     @MapContentBuilder
     private func routeLine(_ coordinates: [CLLocationCoordinate2D], color: Color) -> some MapContent {
         MapPolyline(coordinates: coordinates)
@@ -101,6 +105,17 @@ struct MainView: View {
 
         MapPolyline(coordinates: coordinates)
             .stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+    }
+
+    /// The other routes offered for a drive, in grey.
+    @MapContentBuilder
+    private func alternateLines(for leg: Leg) -> some MapContent {
+        ForEach(leg.options.indices, id: \.self) { index in
+            if index != leg.choice, !leg.options[index].path.isEmpty {
+                MapPolyline(coordinates: leg.options[index].path.map { $0.clCoordinate })
+                    .stroke(Color(white: 0.62), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            }
+        }
     }
 
     // MARK: Camera

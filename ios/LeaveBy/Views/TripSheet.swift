@@ -553,7 +553,9 @@ struct TripSheet: View {
                     trafficSummaryRow(plan)
                         .listRowBackground(Brand.card)
 
-                    ResultsView(plan: plan)
+                    ResultsView(plan: plan) { leg, index in
+                        model.chooseRoute(index, for: leg)
+                    }
                         .listRowBackground(Brand.card)
                 } header: {
                     SectionTitle(title: "Timeline", systemImage: "clock.fill")

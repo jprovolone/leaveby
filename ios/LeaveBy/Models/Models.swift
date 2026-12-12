@@ -76,6 +76,14 @@ struct Trip: Hashable, Codable, Sendable {
     var mode: TimeMode = .arriveBy
     /// When you leave (`.leaveAt`) or when you must arrive (`.arriveBy`).
     var time: Date
+    /// The route the user picked for a drive, by road name. The key comes from `Trip.legKey`.
+    /// A drive with no entry, or a name that is no longer offered, uses the fastest route.
+    var routeChoices: [String: String] = [:]
+
+    /// Identifies one drive between two places, for `routeChoices`.
+    static func legKey(from: Place, to: Place) -> String {
+        from.id.uuidString + ">" + to.id.uuidString
+    }
 }
 
 /// One drive between two points. `departure` and `arrival` are the times at the two ends of the drive.
@@ -92,6 +100,13 @@ struct Leg: Identifiable, Hashable, Sendable {
     var path: [Coordinate] = []
     /// How long the same drive takes with an empty road, when the provider knows. Nil when unknown.
     var freeFlowTime: TimeInterval? = nil
+    /// Every route offered for this drive, fastest first. The chosen one is `options[choice]`.
+    var options: [RouteInfo] = []
+    /// Index into `options` of the route this leg uses.
+    var choice: Int = 0
+
+    /// The key under which the user's pick for this drive is stored in `Trip.routeChoices`.
+    var key: String { Trip.legKey(from: from, to: to) }
 }
 
 /// How heavy the traffic is on one drive, compared with an empty road.

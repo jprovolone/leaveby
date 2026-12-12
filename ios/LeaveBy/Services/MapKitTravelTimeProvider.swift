@@ -15,33 +15,45 @@ struct MapKitTravelTimeProvider: TravelTimeProvider {
     }
 
     func route(from: Place, to: Place, timing: Timing) async throws -> RouteInfo {
+        guard let first = try await routes(from: from, to: to, timing: timing).first else {
+            throw RouteError.noRoute(from: from.name, to: to.name)
+        }
+        return first
+    }
+
+    func routes(from: Place, to: Place, timing: Timing) async throws -> [RouteInfo] {
         do {
-            return try await routeInfo(from: from, to: to, timing: timing)
+            return try await routeList(from: from, to: to, timing: timing)
         } catch let error as RouteError where error == .throttled {
             _ = try? await Task.sleep(for: Self.retryDelay)
-            return try await routeInfo(from: from, to: to, timing: timing)
+            return try await routeList(from: from, to: to, timing: timing)
         }
     }
 
-    /// A single directions request. We ask for the whole route, not just the ETA,
-    /// so we get the drawn line as well as the drive time.
+    /// A single directions request that asks for alternate routes too, fastest first.
+    /// We keep the whole route, not just the ETA, so we get the drawn line, the road name and the length.
     /// Throws `RouteError`, never a raw MapKit error.
     @MainActor
-    private func routeInfo(from: Place, to: Place, timing: Timing) async throws -> RouteInfo {
+    private func routeList(from: Place, to: Place, timing: Timing) async throws -> [RouteInfo] {
         let request = Self.makeRequest(from: from, to: to, timing: timing)
-        request.requestsAlternateRoutes = false
+        request.requestsAlternateRoutes = true
         do {
             let response = try await MKDirections(request: request).calculate()
-            guard let route = response.routes.first else {
+            let found = response.routes.sorted { $0.expectedTravelTime < $1.expectedTravelTime }
+            guard !found.isEmpty else {
                 throw RouteError.noRoute(from: from.name, to: to.name)
             }
-            // The baseline is a bonus. If it fails the route is still good, just without a traffic delay.
+            // The baseline is a bonus. If it fails the routes are still good, just without a traffic delay.
             let freeFlow = await freeFlowTime(from: from, to: to)
-            return RouteInfo(
-                travelTime: route.expectedTravelTime,
-                path: Self.coordinates(of: route.polyline),
-                freeFlowTime: freeFlow
-            )
+            return found.map { route in
+                RouteInfo(
+                    travelTime: route.expectedTravelTime,
+                    path: Self.coordinates(of: route.polyline),
+                    freeFlowTime: freeFlow,
+                    name: route.name,
+                    distance: route.distance
+                )
+            }
         } catch {
             throw Self.routeError(error, from: from, to: to)
         }

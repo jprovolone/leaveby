@@ -19,18 +19,42 @@ struct DemoTravelTimeProvider: TravelTimeProvider {
         let seconds = try await travelTime(from: from, to: to, timing: timing)
         // Pretend the first drive is slowed by traffic and the rest are nearly clear, so screenshots show both.
         let freeFlow = from.name == "Home" ? seconds * 0.78 : seconds * 0.97
-        return RouteInfo(travelTime: seconds, path: Self.path(from: from, to: to), freeFlowTime: freeFlow)
+        return RouteInfo(
+            travelTime: seconds,
+            path: Self.path(from: from, to: to),
+            freeFlowTime: freeFlow,
+            name: "I-65 N",
+            distance: Self.metres(from: from, to: to)
+        )
+    }
+
+    /// Two routes for every drive, so the route picker has something to show in screenshots and tests.
+    func routes(from: Place, to: Place, timing: Timing) async throws -> [RouteInfo] {
+        let fastest = try await route(from: from, to: to, timing: timing)
+        var alternate = fastest
+        alternate.travelTime = fastest.travelTime * 1.18
+        alternate.name = "US-31 N"
+        alternate.distance = fastest.distance * 1.1
+        alternate.path = Self.path(from: from, to: to, bow: 0.012)
+        return [fastest, alternate]
+    }
+
+    private static func metres(from: Place, to: Place) -> Double {
+        CLLocation(latitude: from.latitude, longitude: from.longitude)
+            .distance(from: CLLocation(latitude: to.latitude, longitude: to.longitude))
     }
 
     /// A straight line stand in for real geometry: 24 points evenly spaced between
     /// the two places, so demo screenshots draw a line instead of nothing.
-    private static func path(from: Place, to: Place) -> [Coordinate] {
+    private static func path(from: Place, to: Place, bow: Double = 0) -> [Coordinate] {
         let pointCount = 24
         return (0..<pointCount).map { index in
             let fraction = Double(index) / Double(pointCount - 1)
+            // The bow pushes the middle of the line sideways, so an alternate does not sit on the fastest route.
+            let sideways = bow * sin(fraction * .pi)
             return Coordinate(
                 latitude: from.latitude + (to.latitude - from.latitude) * fraction,
-                longitude: from.longitude + (to.longitude - from.longitude) * fraction
+                longitude: from.longitude + (to.longitude - from.longitude) * fraction + sideways
             )
         }
     }

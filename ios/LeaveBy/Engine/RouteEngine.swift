@@ -32,7 +32,8 @@ enum RouteEngine {
             let from = points[i - 1]
             let to = points[i]
 
-            let route = try await provider.route(from: from, to: to, timing: .arriveBy(targetArrival))
+            let (options, choice) = try await chooseRoute(trip: trip, from: from, to: to, timing: .arriveBy(targetArrival), provider: provider)
+            let route = options[choice]
             let travel = route.travelTime
 
             let arrival = targetArrival
@@ -55,7 +56,9 @@ enum RouteEngine {
                     arrival: arrival,
                     dwellAtDestination: dwellAtDestination,
                     path: route.path,
-                    freeFlowTime: route.freeFlowTime
+                    freeFlowTime: route.freeFlowTime,
+                    options: options,
+                    choice: choice
                 )
             )
 
@@ -86,7 +89,8 @@ enum RouteEngine {
             let from = points[i - 1]
             let to = points[i]
 
-            let route = try await provider.route(from: from, to: to, timing: .departAt(departure))
+            let (options, choice) = try await chooseRoute(trip: trip, from: from, to: to, timing: .departAt(departure), provider: provider)
+            let route = options[choice]
             let travel = route.travelTime
             let arrival = departure.addingTimeInterval(travel)
 
@@ -106,7 +110,9 @@ enum RouteEngine {
                     arrival: arrival,
                     dwellAtDestination: dwellAtDestination,
                     path: route.path,
-                    freeFlowTime: route.freeFlowTime
+                    freeFlowTime: route.freeFlowTime,
+                    options: options,
+                    choice: choice
                 )
             )
 
@@ -115,5 +121,22 @@ enum RouteEngine {
 
         let arriveAt = legs.last?.arrival ?? trip.time
         return Plan(leaveAt: trip.time, arriveBy: arriveAt, legs: legs, mode: .leaveAt)
+    }
+
+    /// Asks for the routes of one drive and picks the one the user chose, or the fastest.
+    private static func chooseRoute(
+        trip: Trip,
+        from: Place,
+        to: Place,
+        timing: Timing,
+        provider: TravelTimeProvider
+    ) async throws -> ([RouteInfo], Int) {
+        let options = try await provider.routes(from: from, to: to, timing: timing)
+        guard !options.isEmpty else {
+            throw RouteError.noRoute(from: from.name, to: to.name)
+        }
+        let wanted = trip.routeChoices[Trip.legKey(from: from, to: to)]
+        let index = options.firstIndex { $0.name == wanted && !$0.name.isEmpty } ?? 0
+        return (options, index)
     }
 }

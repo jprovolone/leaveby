@@ -6,10 +6,12 @@ import SwiftUI
 struct ResultsView: View {
 
     let plan: Plan
+    /// Called with the leg and the index of the route the user tapped.
+    var onChoose: (Leg, Int) -> Void = { _, _ in }
 
     var body: some View {
         ForEach(rows) { row in
-            TimelineRow(row: row)
+            TimelineRow(row: row, onChoose: onChoose)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         }
@@ -38,7 +40,8 @@ struct ResultsView: View {
                 time: nil,
                 title: "\(TripFormat.minutes(leg.travelTime)) min drive",
                 detail: nil,
-                traffic: TrafficNote(leg: leg)
+                traffic: TrafficNote(leg: leg),
+                leg: leg
             ))
 
             if index == lastIndex {
@@ -75,6 +78,7 @@ struct ResultsView: View {
         let title: String
         let detail: String?
         var traffic: TrafficNote? = nil
+        var leg: Leg? = nil
     }
 
     /// What traffic adds to one drive, ready to show.
@@ -96,6 +100,7 @@ struct ResultsView: View {
 private struct TimelineRow: View {
 
     let row: ResultsView.Row
+    let onChoose: (Leg, Int) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -128,7 +133,13 @@ private struct TimelineRow: View {
                             Pill(text: traffic.text, color: traffic.color)
                         }
                     }
-                    .padding(.vertical, 10)
+                    .padding(.top, 10)
+                    .padding(.bottom, row.leg.map { $0.options.count > 1 } == true ? 6 : 10)
+
+                    if let leg = row.leg, leg.options.count > 1 {
+                        RoutePicker(leg: leg, onChoose: onChoose)
+                            .padding(.bottom, 10)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -158,5 +169,82 @@ private struct TimelineRow: View {
             }
         }
         .frame(width: 24)
+    }
+}
+
+/// The routes offered for one drive, like the route cards in Apple Maps. Tap one to use it.
+private struct RoutePicker: View {
+
+    let leg: Leg
+    let onChoose: (Leg, Int) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(leg.options.indices, id: \.self) { index in
+                Button {
+                    onChoose(leg, index)
+                } label: {
+                    row(for: index)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("routeOption\(index)")
+
+                if index < leg.options.count - 1 {
+                    Divider().padding(.leading, 36)
+                }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.card))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+    }
+
+    private func row(for index: Int) -> some View {
+        let option = leg.options[index]
+        let selected = index == leg.choice
+        let extra = TripFormat.minutes(option.travelTime - leg.options[0].travelTime)
+
+        return HStack(spacing: 10) {
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(selected ? Brand.blue : Color.secondary)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title(for: option, index: index))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(detail(for: option, index: index))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            Text("\(TripFormat.minutes(option.travelTime)) min")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+
+            if extra > 0 {
+                Text("+\(extra)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
+    private func title(for option: RouteInfo, index: Int) -> String {
+        option.name.isEmpty ? "Route \(index + 1)" : "via \(option.name)"
+    }
+
+    private func detail(for option: RouteInfo, index: Int) -> String {
+        var parts: [String] = [index == 0 ? "Fastest" : "Alternate"]
+        if option.distance > 0 {
+            let distance = Measurement(value: option.distance, unit: UnitLength.meters)
+            parts.append(distance.formatted(.measurement(width: .abbreviated, usage: .road)))
+        }
+        return parts.joined(separator: ", ")
     }
 }

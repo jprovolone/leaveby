@@ -19,6 +19,8 @@ final class TripViewModel: ObservableObject {
     @Published var mode: TimeMode = .arriveBy
     /// The time the user pinned down. Includes the day.
     @Published var time: Date
+    /// Which route the user picked for each drive, by road name. See `Trip.routeChoices`.
+    @Published var routeChoices: [String: String] = [:]
     /// The latest plan. Nil while the trip is incomplete or the last try failed.
     @Published private(set) var plan: Plan?
     /// True while RouteEngine is working.
@@ -48,7 +50,7 @@ final class TripViewModel: ObservableObject {
     /// The trip the engine can plan. Nil until both ends are known.
     var trip: Trip? {
         guard let start = start, let destination = destination else { return nil }
-        return Trip(start: start, stops: stops, destination: destination, mode: mode, time: time)
+        return Trip(start: start, stops: stops, destination: destination, mode: mode, time: time, routeChoices: routeChoices)
     }
 
     /// True when there is enough information to produce a plan.
@@ -85,6 +87,15 @@ final class TripViewModel: ObservableObject {
         destination = trip.destination
         mode = trip.mode
         time = trip.time
+        routeChoices = trip.routeChoices
+    }
+
+    /// Uses another of the routes offered for one drive. The plan is recalculated, so the leave time follows.
+    func chooseRoute(_ index: Int, for leg: Leg) {
+        guard leg.options.indices.contains(index) else { return }
+        let name = leg.options[index].name
+        guard !name.isEmpty else { return }
+        routeChoices[leg.key] = name
     }
 
     // MARK: Planning
