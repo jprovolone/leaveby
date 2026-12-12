@@ -81,6 +81,7 @@ struct MainView: View {
         .sheet(isPresented: .constant(true)) {
             TripSheet(model: model, search: search, location: location)
                 .presentationDetents([.height(195), .medium, .large], selection: $detent)
+                .presentationBackground(Color(.systemGroupedBackground))
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
