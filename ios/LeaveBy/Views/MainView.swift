@@ -16,6 +16,8 @@ struct MainView: View {
     @State private var camera: MapCameraPosition = .automatic
     /// Where the sheet rests. Starts small so the map shows, or medium when launched with -expanded (UI tests).
     @State private var detent: PresentationDetent = MainView.startingDetent
+    /// The size of the map, so the camera knows how much of it the sheet covers.
+    @State private var mapSize: CGSize = .zero
 
     private static var startingDetent: PresentationDetent {
         let arguments = ProcessInfo.processInfo.arguments
@@ -86,6 +88,13 @@ struct MainView: View {
                 .padding(.top, 62)
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("liveTrafficLabel")
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { mapSize = $0 }
+        .onChange(of: mapSize) { _, _ in
+            frameRoute()
+        }
+        .onChange(of: detent) { _, _ in
+            frameRoute()
         }
         .task(id: model.trip) {
             await model.calculate()
@@ -163,10 +172,21 @@ struct MainView: View {
         return tripPlaces.map { $0.coordinate }
     }
 
-    /// The rect to frame: the points above plus padding, or nil when there is nothing to show.
+    /// How much of the map the sheet covers at its current detent. The tallest detent is framed
+    /// like the middle one, because the map is barely visible there anyway.
+    private var sheetCover: CGFloat {
+        if detent == .height(195) { return 195 }
+        return mapSize.height * 0.5
+    }
+
+    /// The rect to frame, or nil when there is nothing to show or the map has no size yet.
+    ///
+    /// The route is centred in the part of the map the sheet leaves free, below the status bar and
+    /// the "Live traffic" tag and above the sheet. The rect has the same shape as the map, so
+    /// MapKit shows it exactly as computed instead of stretching it to fit.
     private var routeFrameRect: MKMapRect? {
         let points = framePoints
-        guard let first = points.first else { return nil }
+        guard let first = points.first, mapSize.width > 0, mapSize.height > 0 else { return nil }
 
         let firstPoint = MKMapPoint(first)
         var minX = firstPoint.x
@@ -184,21 +204,29 @@ struct MainView: View {
 
         // A single point, or a dead straight route, has no area. Give it one so the camera has a size.
         let minimumSide: Double = 2_000
-        let width = max(maxX - minX, minimumSide)
-        let height = max(maxY - minY, minimumSide)
+        let routeWidth = max(maxX - minX, minimumSide)
+        let routeHeight = max(maxY - minY, minimumSide)
         let centerX = (minX + maxX) / 2
         let centerY = (minY + maxY) / 2
 
-        // Generous padding, most of it at the bottom, so the route sits above the sheet.
-        let sidePadding = width * 0.15
-        let topPadding = height * 0.25
-        let bottomPadding = height * 0.35
+        let screenWidth = Double(mapSize.width)
+        let screenHeight = Double(mapSize.height)
+        let topInset = 110.0
+        let freeHeight = max(screenHeight - topInset - Double(sheetCover), 120)
+        let margin = 1.3
 
+        // Map points shown by the whole screen height, large enough that the route fits the free band and the width.
+        var rectHeight = routeHeight * margin * screenHeight / freeHeight
+        rectHeight = max(rectHeight, routeWidth * margin * screenHeight / screenWidth)
+        let rectWidth = rectHeight * screenWidth / screenHeight
+
+        // Put the route in the middle of the free band: that point sits (topInset + freeHeight / 2) from the top.
+        let routeScreenY = topInset + freeHeight / 2
         let rect = MKMapRect(
-            x: centerX - width / 2 - sidePadding,
-            y: centerY - height / 2 - topPadding,
-            width: width + sidePadding * 2,
-            height: height + topPadding + bottomPadding
+            x: centerX - rectWidth / 2,
+            y: centerY - rectHeight * routeScreenY / screenHeight,
+            width: rectWidth,
+            height: rectHeight
         )
 
         guard !rect.isNull, !rect.isEmpty else { return nil }
