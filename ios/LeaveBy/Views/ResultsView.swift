@@ -146,7 +146,7 @@ private struct TimelineRow: View {
     private var rail: some View {
         ZStack(alignment: .top) {
             Rectangle()
-                .fill(Brand.timelineColor.opacity(0.35))
+                .fill(Color.secondary.opacity(0.35))
                 .frame(width: 3)
                 .frame(maxHeight: .infinity)
 

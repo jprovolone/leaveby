@@ -21,7 +21,7 @@ struct StopRow: View {
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(Brand.sunrise))
+                .background(Circle().fill(Color.secondary))
                 .frame(width: 30)
 
             VStack(alignment: .leading, spacing: 14) {
@@ -39,7 +39,7 @@ struct StopRow: View {
 
                 HStack(spacing: 8) {
                     Image(systemName: "clock")
-                        .foregroundStyle(Brand.sunrise)
+                        .foregroundStyle(.secondary)
 
                     TextField("10", text: $text)
                         .keyboardType(.numberPad)

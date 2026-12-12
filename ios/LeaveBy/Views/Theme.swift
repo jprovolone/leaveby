@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// LeaveBy's look: a blue to indigo gradient for the answer, and one colour per section
-/// so you can tell at a glance where you are in the sheet.
+/// LeaveBy's look: plain system styling on cards, with the system blue as the only accent.
+/// Colour is kept for traffic, where it carries meaning.
 enum Brand {
     static let blue = Color(red: 0.04, green: 0.47, blue: 1.0)
     static let indigo = Color(red: 0.38, green: 0.30, blue: 0.95)
@@ -10,18 +10,8 @@ enum Brand {
     static let green = Color(red: 0.12, green: 0.72, blue: 0.40)
     static let red = Color(red: 0.95, green: 0.26, blue: 0.27)
 
-    /// The hero card behind the leave time.
-    static let heroGradient = LinearGradient(
-        colors: [blue, indigo],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    /// Section colours.
-    static let routeColor = blue
-    static let whenColor = teal
-    static let stopsColor = sunrise
-    static let timelineColor = indigo
+    /// Quiet colour for icons and the stop badges.
+    static let quiet = Color.secondary
 
     /// Row background for the cards in the sheet.
     static let card = Color(.secondarySystemGroupedBackground)
@@ -46,26 +36,17 @@ enum Brand {
     }
 }
 
-/// A section title with a coloured icon, so the sections of the sheet read as separate cards.
+/// A section title: a small grey icon and a headline.
 struct SectionTitle: View {
     let title: String
     let systemImage: String
-    let color: Color
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(color))
-
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(.primary)
-        }
-        .textCase(nil)
-        .padding(.top, 6)
+        Label(title, systemImage: systemImage)
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .textCase(nil)
+            .padding(.top, 6)
     }
 }
 

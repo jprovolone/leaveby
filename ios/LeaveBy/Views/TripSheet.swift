@@ -40,13 +40,6 @@ enum SheetTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var color: Color {
-        switch self {
-        case .trip: return Brand.routeColor
-        case .stops: return Brand.stopsColor
-        case .timeline: return Brand.timelineColor
-        }
-    }
 }
 
 /// The always open bottom sheet.
@@ -95,22 +88,22 @@ struct TripSheet: View {
                         Text(heroCaption(for: plan))
                             .font(.footnote.weight(.semibold))
                             .textCase(.uppercase)
-                            .foregroundStyle(Color.white.opacity(0.8))
+                            .foregroundStyle(.secondary)
 
                         if plan.totalTrafficDelay >= 60 {
                             Text("+\(TripFormat.minutes(plan.totalTrafficDelay)) min traffic")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(Brand.indigo)
+                                .foregroundStyle(.secondary)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.white))
+                                .background(Capsule().fill(Color(.tertiarySystemFill)))
                         }
                     }
 
                     Text(TripFormat.clockTime(heroTime(for: plan)))
                         .font(.system(size: 44, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(.primary)
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
                         .contentTransition(.numericText())
@@ -118,23 +111,23 @@ struct TripSheet: View {
 
                     Text(TripFormat.summary(plan))
                         .font(.subheadline)
-                        .foregroundStyle(Color.white.opacity(0.85))
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if plan.isLate() {
                         Label("Already past. Pick a later time.", systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color.yellow)
+                            .foregroundStyle(.orange)
                     }
                 } else {
                     Text("LeaveBy")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(.primary)
 
                     Text(statusLine)
                         .font(.subheadline)
-                        .foregroundStyle(Color.white.opacity(0.85))
+                        .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,7 +137,7 @@ struct TripSheet: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(Brand.heroGradient)
+                .fill(Brand.card)
         )
         .padding(.horizontal, 16)
         .padding(.top, 6)
@@ -175,9 +168,9 @@ struct TripSheet: View {
         } label: {
             Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
                 .font(.title2)
-                .foregroundStyle(Brand.blue)
+                .foregroundStyle(Color.white)
                 .frame(width: 52, height: 52)
-                .background(Circle().fill(Color.white))
+                .background(Circle().fill(Color.accentColor))
         }
         .buttonStyle(.plain)
         .opacity(model.trip == nil ? 0.5 : 1)
@@ -210,16 +203,16 @@ struct TripSheet: View {
                         if item == .stops && !model.stops.isEmpty {
                             Text("\(model.stops.count)")
                                 .font(.caption2.weight(.bold))
-                                .foregroundStyle(tab == item ? item.color : Color.white)
+                                .foregroundStyle(tab == item ? Color.accentColor : Color.white)
                                 .frame(minWidth: 18, minHeight: 18)
-                                .background(Circle().fill(tab == item ? Color.white : item.color))
+                                .background(Circle().fill(tab == item ? Color.white : Color.secondary))
                         }
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tab == item ? Color.white : item.color)
+                    .foregroundStyle(tab == item ? Color.white : Color.primary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(Capsule().fill(tab == item ? item.color : item.color.opacity(0.14)))
+                    .background(Capsule().fill(tab == item ? Color.accentColor : Color(.tertiarySystemFill)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("tab-\(item.rawValue)")
@@ -275,7 +268,7 @@ struct TripSheet: View {
             HStack(spacing: 8) {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
-                    .foregroundStyle(Brand.sunrise)
+                    .foregroundStyle(.orange)
 
                 Spacer(minLength: 0)
 
@@ -326,7 +319,7 @@ struct TripSheet: View {
                 }
                 .accessibilityIdentifier("destinationRow")
             } header: {
-                SectionTitle(title: "Where", systemImage: "mappin.and.ellipse", color: Brand.routeColor)
+                SectionTitle(title: "Where", systemImage: "mappin.and.ellipse")
             }
             .listRowBackground(Brand.card)
 
@@ -372,7 +365,7 @@ struct TripSheet: View {
             .font(.subheadline)
             .listRowBackground(Brand.card)
         } header: {
-            SectionTitle(title: "When", systemImage: "clock.fill", color: Brand.whenColor)
+            SectionTitle(title: "When", systemImage: "clock.fill")
         } footer: {
             Text(model.mode == .arriveBy
                  ? "LeaveBy works back from this time, using the traffic expected then."
@@ -461,13 +454,13 @@ struct TripSheet: View {
                 } label: {
                     Label("Add stop", systemImage: "plus.circle.fill")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Brand.stopsColor)
+                        .foregroundStyle(Color.accentColor)
                 }
                 .accessibilityIdentifier("addStopButton")
                 .listRowBackground(Brand.card)
             } header: {
                 HStack {
-                    SectionTitle(title: "Stops", systemImage: "list.number", color: Brand.stopsColor)
+                    SectionTitle(title: "Stops", systemImage: "list.number")
                     Spacer()
                     if !model.stops.isEmpty {
                         EditButton()
@@ -496,7 +489,7 @@ struct TripSheet: View {
                     ResultsView(plan: plan)
                         .listRowBackground(Brand.card)
                 } header: {
-                    SectionTitle(title: "Timeline", systemImage: "clock.fill", color: Brand.timelineColor)
+                    SectionTitle(title: "Timeline", systemImage: "clock.fill")
                 }
             } else {
                 Section {
@@ -505,7 +498,7 @@ struct TripSheet: View {
                         .foregroundStyle(.secondary)
                         .listRowBackground(Brand.card)
                 } header: {
-                    SectionTitle(title: "Timeline", systemImage: "clock.fill", color: Brand.timelineColor)
+                    SectionTitle(title: "Timeline", systemImage: "clock.fill")
                 }
             }
         }
@@ -518,7 +511,7 @@ struct TripSheet: View {
     private func trafficSummaryRow(_ plan: Plan) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "car.fill")
-                .foregroundStyle(Brand.timelineColor)
+                .foregroundStyle(.secondary)
 
             if plan.totalTrafficDelay >= 60 {
                 Text("Traffic adds \(TripFormat.minutes(plan.totalTrafficDelay)) min in total")
