@@ -21,7 +21,7 @@ final class ScreenshotTests: XCTestCase {
         continueAfterFailure = true
 
         let app = XCUIApplication()
-        app.launchArguments += ["-demo"]
+        app.launchArguments += ["-demo", "-expanded"]
         app.launch()
 
         // Give the map a moment to render before the first shot.
@@ -29,12 +29,7 @@ final class ScreenshotTests: XCTestCase {
 
         snap(app, "01-launch")
 
-        // Pull the sheet up, then visit each tab.
-        let hero = app.staticTexts["leaveAtLabel"]
-        if hero.exists {
-            hero.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-        }
+        // The sheet opens at the medium size with -expanded. Visit each tab.
         snap(app, "02-trip-tab")
 
         let stopsTab = app.buttons["tab-stops"]

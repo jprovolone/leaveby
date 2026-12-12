@@ -14,6 +14,10 @@ struct MainView: View {
     @StateObject private var location = LocationService()
 
     @State private var camera: MapCameraPosition = .automatic
+    /// Where the sheet rests. Starts small so the map shows, or medium when launched with -expanded (UI tests).
+    @State private var detent: PresentationDetent = ProcessInfo.processInfo.arguments.contains("-expanded")
+        ? .medium
+        : .height(195)
 
     var body: some View {
         Map(position: $camera) {
@@ -71,7 +75,7 @@ struct MainView: View {
         }
         .sheet(isPresented: .constant(true)) {
             TripSheet(model: model, search: search, location: location)
-                .presentationDetents([.height(210), .medium, .large])
+                .presentationDetents([.height(195), .medium, .large], selection: $detent)
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
