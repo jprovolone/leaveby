@@ -19,13 +19,28 @@ struct MainView: View {
         Map(position: $camera) {
             ForEach(model.plan?.legs ?? []) { leg in
                 if !leg.path.isEmpty {
-                    routeLine(leg.path.map { $0.clCoordinate })
+                    routeLine(leg.path.map { $0.clCoordinate }, color: Brand.mapColor(for: leg.trafficLevel))
+                }
+            }
+
+            // How much time traffic adds to each drive, at the middle of the drive.
+            ForEach(model.plan?.legs ?? []) { leg in
+                if let middle = leg.midpoint, leg.trafficDelay >= 60 {
+                    Annotation("", coordinate: middle.clCoordinate, anchor: .center) {
+                        Text("+\(TripFormat.minutes(leg.trafficDelay)) min")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Brand.mapColor(for: leg.trafficLevel)))
+                            .overlay(Capsule().stroke(Color.white, lineWidth: 2))
+                    }
                 }
             }
 
             if let start = model.start {
                 Marker("Start", systemImage: "location.circle.fill", coordinate: start.coordinate)
-                    .tint(.blue)
+                    .tint(Brand.blue)
             }
 
             ForEach(model.stops) { stop in
@@ -34,15 +49,16 @@ struct MainView: View {
                     systemImage: "\(model.number(of: stop)).circle.fill",
                     coordinate: stop.place.coordinate
                 )
-                .tint(.orange)
+                .tint(Brand.sunrise)
             }
 
             if let destination = model.destination {
                 Marker("Destination", systemImage: "flag.checkered", coordinate: destination.coordinate)
-                    .tint(.red)
+                    .tint(Brand.red)
             }
         }
         .mapStyle(.standard(elevation: .flat, showsTraffic: true))
+        .tint(Brand.blue)
         .ignoresSafeArea()
         .task(id: model.trip) {
             await model.calculate()
@@ -55,7 +71,7 @@ struct MainView: View {
         }
         .sheet(isPresented: .constant(true)) {
             TripSheet(model: model, search: search, location: location)
-                .presentationDetents([.height(150), .medium, .large])
+                .presentationDetents([.height(210), .medium, .large])
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()
@@ -65,14 +81,16 @@ struct MainView: View {
     // MARK: Route lines
 
     /// One leg of the route, drawn the way Apple Maps does it: a light casing
-    /// underneath and a narrower blue line on top.
+    /// underneath and a narrower line on top. The line is our own, not MapKit's traffic
+    /// layer, so it stays visible when you zoom in: blue when the road is clear, orange
+    /// or red when traffic slows this drive.
     @MapContentBuilder
-    private func routeLine(_ coordinates: [CLLocationCoordinate2D]) -> some MapContent {
+    private func routeLine(_ coordinates: [CLLocationCoordinate2D], color: Color) -> some MapContent {
         MapPolyline(coordinates: coordinates)
             .stroke(Color.white, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
 
         MapPolyline(coordinates: coordinates)
-            .stroke(Color.blue, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            .stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
     }
 
     // MARK: Camera

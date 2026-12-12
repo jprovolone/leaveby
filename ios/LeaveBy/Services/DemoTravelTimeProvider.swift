@@ -17,7 +17,9 @@ struct DemoTravelTimeProvider: TravelTimeProvider {
 
     func route(from: Place, to: Place, timing: Timing) async throws -> RouteInfo {
         let seconds = try await travelTime(from: from, to: to, timing: timing)
-        return RouteInfo(travelTime: seconds, path: Self.path(from: from, to: to))
+        // Pretend the first drive is slowed by traffic and the rest are nearly clear, so screenshots show both.
+        let freeFlow = from.name == "Home" ? seconds * 0.78 : seconds * 0.97
+        return RouteInfo(travelTime: seconds, path: Self.path(from: from, to: to), freeFlowTime: freeFlow)
     }
 
     /// A straight line stand in for real geometry: 24 points evenly spaced between

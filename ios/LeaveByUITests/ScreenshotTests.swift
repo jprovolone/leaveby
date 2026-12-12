@@ -29,22 +29,28 @@ final class ScreenshotTests: XCTestCase {
 
         snap(app, "01-launch")
 
-        let addStopButton = app.buttons["addStopButton"]
-        if addStopButton.exists {
-            addStopButton.tap()
-            Thread.sleep(forTimeInterval: 1)
-            snap(app, "02-add-stop")
-        }
-
+        // Pull the sheet up, then visit each tab.
         let hero = app.staticTexts["leaveAtLabel"]
         if hero.exists {
             hero.swipeUp()
             Thread.sleep(forTimeInterval: 1)
-            snap(app, "03-expanded")
-            app.swipeUp()
+        }
+        snap(app, "02-trip-tab")
+
+        let stopsTab = app.buttons["tab-stops"]
+        if stopsTab.exists {
+            stopsTab.tap()
             Thread.sleep(forTimeInterval: 1)
+            snap(app, "03-stops-tab")
         }
 
-        snap(app, "04-final")
+        let timelineTab = app.buttons["tab-timeline"]
+        if timelineTab.exists {
+            timelineTab.tap()
+            Thread.sleep(forTimeInterval: 1)
+            snap(app, "04-timeline-tab")
+        }
+
+        snap(app, "05-final")
     }
 }

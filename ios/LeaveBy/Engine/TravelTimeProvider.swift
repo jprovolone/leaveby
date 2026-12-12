@@ -4,6 +4,8 @@ import Foundation
 struct RouteInfo: Sendable {
     var travelTime: TimeInterval
     var path: [Coordinate]
+    /// The drive time with an empty road, when the provider can tell. Nil when unknown.
+    var freeFlowTime: TimeInterval? = nil
 }
 
 /// Anything that can say how long a drive takes. The real one asks MapKit, tests use a fake.

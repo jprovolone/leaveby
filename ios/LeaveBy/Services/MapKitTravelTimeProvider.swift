@@ -35,13 +35,53 @@ struct MapKitTravelTimeProvider: TravelTimeProvider {
             guard let route = response.routes.first else {
                 throw RouteError.noRoute(from: from.name, to: to.name)
             }
+            // The baseline is a bonus. If it fails the route is still good, just without a traffic delay.
+            let freeFlow = await freeFlowTime(from: from, to: to)
             return RouteInfo(
                 travelTime: route.expectedTravelTime,
-                path: Self.coordinates(of: route.polyline)
+                path: Self.coordinates(of: route.polyline),
+                freeFlowTime: freeFlow
             )
         } catch {
             throw Self.routeError(error, from: from, to: to)
         }
+    }
+
+    /// How long the drive takes at 3 am, when the road is empty. The difference from the
+    /// traffic aware time is what traffic adds. Cached per pair of places, because the
+    /// empty road time does not change when the user moves the clock around.
+    /// Returns nil when MapKit cannot say, and never throws.
+    @MainActor
+    private func freeFlowTime(from: Place, to: Place) async -> TimeInterval? {
+        let key = FreeFlowCache.key(from: from, to: to)
+        if let cached = await FreeFlowCache.shared.value(for: key) {
+            return cached
+        }
+
+        let request = MKDirections.Request()
+        request.source = from.mapItem
+        request.destination = to.mapItem
+        request.transportType = .automobile
+        request.requestsAlternateRoutes = false
+        request.departureDate = Self.nextOffPeak()
+
+        guard let response = try? await MKDirections(request: request).calculate(),
+              let best = response.routes.first else {
+            return nil
+        }
+        await FreeFlowCache.shared.store(best.expectedTravelTime, for: key)
+        return best.expectedTravelTime
+    }
+
+    /// The next 3 am, at least ten minutes from now.
+    private static func nextOffPeak(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let earliest = now.addingTimeInterval(600)
+        let next = calendar.nextDate(
+            after: earliest,
+            matching: DateComponents(hour: 3, minute: 0),
+            matchingPolicy: .nextTime
+        )
+        return next ?? earliest.addingTimeInterval(86_400)
     }
 
     /// The polyline as our own coordinate type.
@@ -99,5 +139,27 @@ extension Place {
         let item = MKMapItem(placemark: placemark)
         item.name = name
         return item
+    }
+}
+
+/// Remembers empty road drive times so moving the clock does not ask MapKit again.
+actor FreeFlowCache {
+    static let shared = FreeFlowCache()
+
+    private var storage: [String: TimeInterval] = [:]
+
+    static func key(from: Place, to: Place) -> String {
+        func part(_ place: Place) -> String {
+            String(format: "%.4f,%.4f", place.latitude, place.longitude)
+        }
+        return part(from) + ">" + part(to)
+    }
+
+    func value(for key: String) -> TimeInterval? {
+        storage[key]
+    }
+
+    func store(_ value: TimeInterval, for key: String) {
+        storage[key] = value
     }
 }

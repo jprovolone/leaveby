@@ -54,7 +54,8 @@ enum RouteEngine {
                     departure: departure,
                     arrival: arrival,
                     dwellAtDestination: dwellAtDestination,
-                    path: route.path
+                    path: route.path,
+                    freeFlowTime: route.freeFlowTime
                 )
             )
 
@@ -104,7 +105,8 @@ enum RouteEngine {
                     departure: departure,
                     arrival: arrival,
                     dwellAtDestination: dwellAtDestination,
-                    path: route.path
+                    path: route.path,
+                    freeFlowTime: route.freeFlowTime
                 )
             )
 

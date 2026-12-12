@@ -16,24 +16,66 @@ enum EditField: Identifiable, Hashable {
     }
 }
 
+/// The three pages of the sheet.
+enum SheetTab: String, CaseIterable, Identifiable {
+    case trip
+    case stops
+    case timeline
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .trip: return "Trip"
+        case .stops: return "Stops"
+        case .timeline: return "Timeline"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .trip: return "mappin.and.ellipse"
+        case .stops: return "list.number"
+        case .timeline: return "clock.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .trip: return Brand.routeColor
+        case .stops: return Brand.stopsColor
+        case .timeline: return Brand.timelineColor
+        }
+    }
+}
+
 /// The always open bottom sheet.
 ///
-/// Top to bottom: a hero header (the one answer, readable at the smallest detent), the
-/// time card (leave at or arrive by, with the day), the route (start, stops, destination)
-/// and the timeline. The header sits outside the `List` so it stays put while you scroll.
+/// Top to bottom: a hero card (the one answer, readable at the smallest detent), a tab bar,
+/// and the page for the chosen tab. Trip holds the start, the destination and the time,
+/// Stops holds the stops, Timeline shows the result. Tap a tab, or swipe sideways on the
+/// Trip and Timeline pages. The Stops page does not take sideways swipes because its rows
+/// use them to delete and reorder.
 struct TripSheet: View {
 
     @ObservedObject var model: TripViewModel
     @ObservedObject var search: PlaceSearch
     @ObservedObject var location: LocationService
 
+    @State private var tab: SheetTab = .trip
     @State private var editing: EditField? = nil
+    @State private var typedTime = ""
+    @State private var typedTimeFailed = false
+    @FocusState private var timeFieldFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            tripList
+            tabBar
+            errorBanner
+            page
         }
+        .tint(Brand.blue)
         .sheet(item: $editing) { field in
             PlaceSearchSheet(search: search, region: searchRegion) { place in
                 apply(place, to: field)
@@ -49,14 +91,26 @@ struct TripSheet: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 if let plan = model.plan {
-                    Text(heroCaption(for: plan))
-                        .font(.footnote.weight(.semibold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(heroCaption(for: plan))
+                            .font(.footnote.weight(.semibold))
+                            .textCase(.uppercase)
+                            .foregroundStyle(Color.white.opacity(0.8))
+
+                        if plan.totalTrafficDelay >= 60 {
+                            Text("+\(TripFormat.minutes(plan.totalTrafficDelay)) min traffic")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Brand.indigo)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.white))
+                        }
+                    }
 
                     Text(TripFormat.clockTime(heroTime(for: plan)))
                         .font(.system(size: 44, weight: .bold, design: .rounded))
                         .monospacedDigit()
+                        .foregroundStyle(Color.white)
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
                         .contentTransition(.numericText())
@@ -64,31 +118,36 @@ struct TripSheet: View {
 
                     Text(TripFormat.summary(plan))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.85))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if plan.isLate() {
                         Label("Already past. Pick a later time.", systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.yellow)
                     }
                 } else {
                     Text("LeaveBy")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white)
 
                     Text(statusLine)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.85))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             openInMapsButton
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Brand.heroGradient)
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
     }
 
     /// The small label above the big time.
@@ -107,7 +166,7 @@ struct TripSheet: View {
         }
     }
 
-    /// Hands the trip to Apple Maps. It sits in the header so it stays reachable at the smallest detent.
+    /// Hands the trip to Apple Maps. It sits in the hero card so it stays reachable at the smallest detent.
     private var openInMapsButton: some View {
         Button {
             if let trip = model.trip {
@@ -116,11 +175,12 @@ struct TripSheet: View {
         } label: {
             Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
                 .font(.title2)
-                .frame(width: 30, height: 30)
+                .foregroundStyle(Brand.blue)
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(Color.white))
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .opacity(model.trip == nil ? 0.5 : 1)
         .accessibilityLabel("Open route in Apple Maps")
         .accessibilityIdentifier("openInMapsButton")
         .disabled(model.trip == nil)
@@ -136,40 +196,150 @@ struct TripSheet: View {
         return "No plan for this trip yet."
     }
 
-    // MARK: List
+    // MARK: Tabs
 
-    private var tripList: some View {
-        List {
-            timeSection
-            routeSection
-
-            if let message = model.errorMessage {
-                Section {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-
-                    Button("Dismiss") {
-                        model.clearError()
+    private var tabBar: some View {
+        HStack(spacing: 8) {
+            ForEach(SheetTab.allCases) { item in
+                Button {
+                    select(item)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: item.systemImage)
+                        Text(item.title)
+                        if item == .stops && !model.stops.isEmpty {
+                            Text("\(model.stops.count)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(tab == item ? item.color : Color.white)
+                                .frame(minWidth: 18, minHeight: 18)
+                                .background(Circle().fill(tab == item ? Color.white : item.color))
+                        }
                     }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(tab == item ? Color.white : item.color)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(tab == item ? item.color : item.color.opacity(0.14)))
                 }
-            }
-
-            if let plan = model.plan {
-                Section {
-                    ResultsView(plan: plan)
-                } header: {
-                    Text("Timeline")
-                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tab-\(item.rawValue)")
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
-    // MARK: Time
+    private func select(_ next: SheetTab) {
+        timeFieldFocused = false
+        withAnimation(.snappy) {
+            tab = next
+        }
+    }
+
+    /// Moves one tab left or right. Used by the sideways swipe.
+    private func step(_ delta: Int) {
+        let all = SheetTab.allCases
+        guard let index = all.firstIndex(of: tab) else { return }
+        let next = index + delta
+        guard all.indices.contains(next) else { return }
+        select(all[next])
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        Group {
+            switch tab {
+            case .trip: tripPage
+            case .stops: stopsPage
+            case .timeline: timelinePage
+            }
+        }
+        .id(tab)
+        .transition(.opacity)
+        .frame(maxHeight: .infinity)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 30).onEnded { value in
+                // The Stops rows use sideways swipes themselves.
+                guard tab != .stops else { return }
+                let across = value.translation.width
+                let down = value.translation.height
+                guard abs(across) > 60, abs(across) > abs(down) * 2 else { return }
+                step(across < 0 ? 1 : -1)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var errorBanner: some View {
+        if let message = model.errorMessage {
+            HStack(spacing: 8) {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Brand.sunrise)
+
+                Spacer(minLength: 0)
+
+                Button("Dismiss") {
+                    model.clearError()
+                }
+                .font(.footnote.weight(.semibold))
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 6)
+        }
+    }
+
+    // MARK: Trip page
+
+    private var tripPage: some View {
+        List {
+            Section {
+                placeRow(
+                    systemImage: "location.circle.fill",
+                    tint: Brand.blue,
+                    caption: "From",
+                    place: model.start,
+                    placeholder: "Choose a start"
+                ) {
+                    editing = .start
+                }
+                .accessibilityIdentifier("startRow")
+
+                Button {
+                    Task {
+                        await model.useCurrentLocationAsStart(using: location)
+                    }
+                } label: {
+                    Label("Use current location", systemImage: "location.fill")
+                        .font(.subheadline)
+                }
+                .accessibilityIdentifier("useCurrentLocationButton")
+
+                placeRow(
+                    systemImage: "flag.checkered.circle.fill",
+                    tint: Brand.red,
+                    caption: "To",
+                    place: model.destination,
+                    placeholder: "Choose a destination"
+                ) {
+                    editing = .destination
+                }
+                .accessibilityIdentifier("destinationRow")
+            } header: {
+                SectionTitle(title: "Where", systemImage: "mappin.and.ellipse", color: Brand.routeColor)
+            }
+            .listRowBackground(Brand.card)
+
+            timeSection
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(16)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+    }
 
     /// Leave at / Arrive by, like Apple Maps, plus the day and time. Defaults to today.
+    /// The time can be turned with the picker or typed.
     private var timeSection: some View {
         Section {
             Picker("When", selection: $model.mode) {
@@ -189,6 +359,10 @@ struct TripSheet: View {
                 displayedComponents: [.date, .hourAndMinute]
             )
             .accessibilityIdentifier("arriveByPicker")
+            .listRowBackground(Brand.card)
+
+            typeTimeRow
+                .listRowBackground(Brand.card)
 
             Button {
                 model.time = TripViewModel.defaultTime(for: model.mode)
@@ -196,6 +370,9 @@ struct TripSheet: View {
                 Label(model.mode == .leaveAt ? "Leave now" : "Reset to the next hour", systemImage: "arrow.counterclockwise")
             }
             .font(.subheadline)
+            .listRowBackground(Brand.card)
+        } header: {
+            SectionTitle(title: "When", systemImage: "clock.fill", color: Brand.whenColor)
         } footer: {
             Text(model.mode == .arriveBy
                  ? "LeaveBy works back from this time, using the traffic expected then."
@@ -203,70 +380,163 @@ struct TripSheet: View {
         }
     }
 
-    // MARK: Route
+    /// A text field for people who would rather type 8:30 than spin the picker.
+    private var typeTimeRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Label("Type a time", systemImage: "keyboard")
+                    .font(.body)
 
-    private var routeSection: some View {
-        Section {
-            placeRow(
-                systemImage: "location.circle.fill",
-                tint: .blue,
-                caption: "From",
-                place: model.start,
-                placeholder: "Choose a start"
-            ) {
-                editing = .start
-            }
-            .accessibilityIdentifier("startRow")
+                Spacer(minLength: 0)
 
-            Button {
-                Task {
-                    await model.useCurrentLocationAsStart(using: location)
-                }
-            } label: {
-                Label("Use current location", systemImage: "location.fill")
-                    .font(.subheadline)
-            }
-            .accessibilityIdentifier("useCurrentLocationButton")
-
-            ForEach($model.stops) { $stop in
-                StopRow(number: model.number(of: stop), stop: $stop)
-            }
-            .onMove { source, destination in
-                model.moveStops(from: source, to: destination)
-            }
-            .onDelete { offsets in
-                model.removeStops(at: offsets)
+                TextField("8:30", text: $typedTime)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(.numbersAndPunctuation)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .focused($timeFieldFocused)
+                    .onSubmit {
+                        applyTypedTime()
+                    }
+                    .onChange(of: timeFieldFocused) { _, focused in
+                        if !focused && !typedTime.isEmpty {
+                            applyTypedTime()
+                        }
+                    }
+                    .frame(maxWidth: 120)
+                    .accessibilityIdentifier("typedTimeField")
             }
 
-            Button {
-                editing = .newStop
-            } label: {
-                Label("Add stop", systemImage: "plus.circle.fill")
-                    .font(.body.weight(.semibold))
-            }
-            .accessibilityIdentifier("addStopButton")
-
-            placeRow(
-                systemImage: "flag.checkered.circle.fill",
-                tint: .red,
-                caption: "To",
-                place: model.destination,
-                placeholder: "Choose a destination"
-            ) {
-                editing = .destination
-            }
-            .accessibilityIdentifier("destinationRow")
-        } header: {
-            HStack {
-                Text("Route")
-                Spacer()
-                if !model.stops.isEmpty {
-                    EditButton()
-                        .font(.subheadline)
-                }
+            if typedTimeFailed {
+                Text("Try 8:30, 830p or 17:45.")
+                    .font(.caption)
+                    .foregroundStyle(Brand.red)
             }
         }
     }
+
+    /// Reads the typed time and puts it on the day already chosen.
+    private func applyTypedTime() {
+        let text = typedTime.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else {
+            typedTimeFailed = false
+            return
+        }
+        if let date = TimeParser.parse(text, on: model.time, like: model.time) {
+            model.time = date
+            typedTime = ""
+            typedTimeFailed = false
+            timeFieldFocused = false
+        } else {
+            typedTimeFailed = true
+        }
+    }
+
+    // MARK: Stops page
+
+    private var stopsPage: some View {
+        List {
+            Section {
+                if model.stops.isEmpty {
+                    Text("No stops yet. Add one and LeaveBy fits the time you spend there into the plan.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Brand.card)
+                }
+
+                ForEach($model.stops) { $stop in
+                    StopRow(number: model.number(of: stop), stop: $stop)
+                }
+                .onMove { source, destination in
+                    model.moveStops(from: source, to: destination)
+                }
+                .onDelete { offsets in
+                    model.removeStops(at: offsets)
+                }
+                .listRowBackground(Brand.card)
+
+                Button {
+                    editing = .newStop
+                } label: {
+                    Label("Add stop", systemImage: "plus.circle.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Brand.stopsColor)
+                }
+                .accessibilityIdentifier("addStopButton")
+                .listRowBackground(Brand.card)
+            } header: {
+                HStack {
+                    SectionTitle(title: "Stops", systemImage: "list.number", color: Brand.stopsColor)
+                    Spacer()
+                    if !model.stops.isEmpty {
+                        EditButton()
+                            .font(.subheadline)
+                            .textCase(nil)
+                    }
+                }
+            } footer: {
+                Text("Swipe a stop to delete it, or tap Edit to reorder.")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(16)
+        .scrollContentBackground(.hidden)
+    }
+
+    // MARK: Timeline page
+
+    private var timelinePage: some View {
+        List {
+            if let plan = model.plan {
+                Section {
+                    trafficSummaryRow(plan)
+                        .listRowBackground(Brand.card)
+
+                    ResultsView(plan: plan)
+                        .listRowBackground(Brand.card)
+                } header: {
+                    SectionTitle(title: "Timeline", systemImage: "clock.fill", color: Brand.timelineColor)
+                }
+            } else {
+                Section {
+                    Text(model.isCalculating ? "Working out your times." : "Add a start and a destination on the Trip tab to see the timeline.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Brand.card)
+                } header: {
+                    SectionTitle(title: "Timeline", systemImage: "clock.fill", color: Brand.timelineColor)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(16)
+        .scrollContentBackground(.hidden)
+    }
+
+    /// One line above the timeline: how much traffic adds over the whole trip.
+    private func trafficSummaryRow(_ plan: Plan) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "car.fill")
+                .foregroundStyle(Brand.timelineColor)
+
+            if plan.totalTrafficDelay >= 60 {
+                Text("Traffic adds \(TripFormat.minutes(plan.totalTrafficDelay)) min in total")
+                    .font(.subheadline.weight(.semibold))
+            } else if plan.legs.contains(where: { $0.freeFlowTime != nil }) {
+                Text("Roads look clear")
+                    .font(.subheadline.weight(.semibold))
+            } else {
+                Text("Traffic delay unavailable")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: Place row
 
     private func placeRow(
         systemImage: String,
@@ -287,7 +557,7 @@ struct TripSheet: View {
                     Text(caption)
                         .font(.caption.weight(.semibold))
                         .textCase(.uppercase)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(tint)
 
                     Text(place?.name ?? placeholder)
                         .font(.body.weight(place == nil ? .regular : .semibold))
@@ -307,7 +577,7 @@ struct TripSheet: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

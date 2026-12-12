@@ -90,6 +90,38 @@ struct Leg: Identifiable, Hashable, Sendable {
     var dwellAtDestination: TimeInterval
     /// The drawn route for this drive. Empty when the provider has no geometry.
     var path: [Coordinate] = []
+    /// How long the same drive takes with an empty road, when the provider knows. Nil when unknown.
+    var freeFlowTime: TimeInterval? = nil
+}
+
+/// How heavy the traffic is on one drive, compared with an empty road.
+enum TrafficLevel: Hashable, Sendable {
+    case unknown
+    case clear
+    case moderate
+    case heavy
+}
+
+extension Leg {
+    /// Extra minutes the traffic adds to this drive. Zero when unknown or when the road is clear.
+    var trafficDelay: TimeInterval {
+        guard let freeFlowTime = freeFlowTime else { return 0 }
+        return max(0, travelTime - freeFlowTime)
+    }
+
+    /// Clear under 90 seconds of delay, heavy at 25 percent over free flow or more, moderate in between.
+    var trafficLevel: TrafficLevel {
+        guard let freeFlowTime = freeFlowTime, freeFlowTime > 0 else { return .unknown }
+        let delay = trafficDelay
+        if delay < 90 { return .clear }
+        return delay / freeFlowTime >= 0.25 ? .heavy : .moderate
+    }
+
+    /// The middle point of the drawn route, for putting a label on the map.
+    var midpoint: Coordinate? {
+        guard !path.isEmpty else { return nil }
+        return path[path.count / 2]
+    }
 }
 
 /// The result: when to leave and the legs in chronological order.
@@ -102,6 +134,8 @@ struct Plan: Hashable, Sendable {
 
     var totalTravelTime: TimeInterval { legs.reduce(0) { $0 + $1.travelTime } }
     var totalDwell: TimeInterval { legs.reduce(0) { $0 + $1.dwellAtDestination } }
+    /// Minutes lost to traffic over the whole trip, as far as the provider could tell.
+    var totalTrafficDelay: TimeInterval { legs.reduce(0) { $0 + $1.trafficDelay } }
     /// True when the leave time is already behind us, so the trip cannot be made on time.
     func isLate(now: Date = Date()) -> Bool { leaveAt < now }
 }

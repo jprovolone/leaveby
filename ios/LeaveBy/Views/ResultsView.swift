@@ -25,7 +25,7 @@ struct ResultsView: View {
             if index == 0 {
                 result.append(Row(
                     id: "start-\(leg.id)",
-                    kind: .place(tint: .blue, symbol: "location.circle.fill"),
+                    kind: .place(tint: Brand.blue, symbol: "location.circle.fill"),
                     time: leg.departure,
                     title: leg.from.name,
                     detail: plan.mode == .leaveAt ? "Leave" : "Leave here"
@@ -37,13 +37,14 @@ struct ResultsView: View {
                 kind: .drive,
                 time: nil,
                 title: "\(TripFormat.minutes(leg.travelTime)) min drive",
-                detail: nil
+                detail: nil,
+                traffic: TrafficNote(leg: leg)
             ))
 
             if index == lastIndex {
                 result.append(Row(
                     id: "end-\(leg.id)",
-                    kind: .place(tint: .red, symbol: "flag.checkered.circle.fill"),
+                    kind: .place(tint: Brand.red, symbol: "flag.checkered.circle.fill"),
                     time: leg.arrival,
                     title: leg.to.name,
                     detail: "Arrive"
@@ -52,7 +53,7 @@ struct ResultsView: View {
                 let leaves = leg.arrival.addingTimeInterval(leg.dwellAtDestination)
                 result.append(Row(
                     id: "stop-\(leg.id)",
-                    kind: .place(tint: .orange, symbol: "\(index + 1).circle.fill"),
+                    kind: .place(tint: Brand.sunrise, symbol: "\(index + 1).circle.fill"),
                     time: leg.arrival,
                     title: leg.to.name,
                     detail: "\(TripFormat.minutes(leg.dwellAtDestination)) min here, leave \(TripFormat.clockTime(leaves))"
@@ -73,6 +74,21 @@ struct ResultsView: View {
         let time: Date?
         let title: String
         let detail: String?
+        var traffic: TrafficNote? = nil
+    }
+
+    /// What traffic adds to one drive, ready to show.
+    struct TrafficNote {
+        let text: String
+        let color: Color
+
+        init?(leg: Leg) {
+            let level = leg.trafficLevel
+            if level == .unknown { return nil }
+            let minutes = TripFormat.minutes(leg.trafficDelay)
+            text = leg.trafficDelay >= 60 ? "+\(minutes) min traffic" : "No traffic delay"
+            color = Brand.labelColor(for: level)
+        }
     }
 }
 
@@ -103,10 +119,16 @@ private struct TimelineRow: View {
                             .foregroundStyle(.secondary)
                     }
                 case .drive:
-                    Label(row.title, systemImage: "car.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 10)
+                    HStack(spacing: 8) {
+                        Label(row.title, systemImage: "car.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+
+                        if let traffic = row.traffic {
+                            Pill(text: traffic.text, color: traffic.color)
+                        }
+                    }
+                    .padding(.vertical, 10)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -124,7 +146,7 @@ private struct TimelineRow: View {
     private var rail: some View {
         ZStack(alignment: .top) {
             Rectangle()
-                .fill(Color.secondary.opacity(0.35))
+                .fill(Brand.timelineColor.opacity(0.35))
                 .frame(width: 3)
                 .frame(maxHeight: .infinity)
 
