@@ -1,0 +1,130 @@
+# Build LeaveBy on a GitHub-hosted macOS runner and publish it to TestFlight. No Mac needed.
+#
+# One-time setup (see the ios-testflight-builder skill):
+#   - App Store Connect: My Apps > + > New App, bundle id com.jprovolone.leaveby
+#   - Repo secrets: APPLE_TEAM_ID, APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_PRIVATE_KEY
+#   - TestFlight > Internal Testing group containing your Apple ID
+
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: Bundle identifier (must match the App Store Connect app record)
+        required: true
+        default: com.jprovolone.leaveby
+      build_number:
+        description: Build number (CFBundleVersion); blank uses the run number
+        required: false
+        default: ""
+      marketing_version:
+        description: Marketing version (CFBundleShortVersionString); blank keeps the project value
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+
+      - name: Write Config/Local.xcconfig
+        run: |
+          cat > Config/Local.xcconfig <<'EOF'
+          APP_BUNDLE_ID = ${{ inputs.bundle_id }}
+          APP_TEAM_ID = ${{ secrets.APPLE_TEAM_ID }}
+          EOF
+          sed -E 's/^(APP_TEAM_ID = ).*/APP_TEAM_ID = <redacted>/' Config/Local.xcconfig
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Write the App Store Connect key
+        env:
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+        run: |
+          mkdir -p "$HOME/private_keys"
+          printf '%s' "$APPSTORE_PRIVATE_KEY" > "$HOME/private_keys/AuthKey_${APPSTORE_KEY_ID}.p8"
+          chmod 600 "$HOME/private_keys/AuthKey_${APPSTORE_KEY_ID}.p8"
+
+      - name: Archive
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          IN_BUILD: ${{ inputs.build_number }}
+          IN_VERSION: ${{ inputs.marketing_version }}
+        run: |
+          mkdir -p build
+          # TestFlight rejects a build number it has already seen for a version, so default to the run number.
+          build_number="${IN_BUILD:-$GITHUB_RUN_NUMBER}"
+          overrides=(CURRENT_PROJECT_VERSION="$build_number")
+          if [ -n "$IN_VERSION" ]; then overrides+=(MARKETING_VERSION="$IN_VERSION"); fi
+          echo "building version ${IN_VERSION:-project default} build $build_number"
+          xcodebuild archive -project LeaveBy.xcodeproj -scheme LeaveBy -configuration Release -destination 'generic/platform=iOS' -archivePath build/LeaveBy.xcarchive -allowProvisioningUpdates -authenticationKeyPath "$HOME/private_keys/AuthKey_${KEY_ID}.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" "${overrides[@]}" > build/archive.log 2>&1 || { tail -120 build/archive.log; exit 1; }
+          grep -E 'error:|ARCHIVE (SUCCEEDED|FAILED)' build/archive.log || true
+
+      - name: Export the .ipa
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mkdir -p build/ipa
+          # app-store-connect is the current method name, app-store the older one. Try both.
+          for METHOD in app-store-connect app-store; do
+            export METHOD
+            python3 -c "import os, plistlib; plistlib.dump({'method': os.environ['METHOD'], 'signingStyle': 'automatic', 'teamID': os.environ['TEAM_ID'], 'stripSwiftSymbols': True}, open('build/ExportOptions.plist', 'wb'))"
+            echo "== export with method $METHOD =="
+            if xcodebuild -exportArchive -archivePath build/LeaveBy.xcarchive -exportPath build/ipa -exportOptionsPlist build/ExportOptions.plist -allowProvisioningUpdates -authenticationKeyPath "$HOME/private_keys/AuthKey_${KEY_ID}.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" > build/export.log 2>&1; then
+              echo "exported with $METHOD"
+              ls -l build/ipa
+              echo "METHOD=$METHOD" >> "$GITHUB_ENV"
+              break
+            fi
+            tail -40 build/export.log
+          done
+          grep -q 'METHOD=' "$GITHUB_ENV" || { echo 'no export method worked'; exit 1; }
+
+      - name: Upload to TestFlight
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mkdir -p build/upload
+          # destination: upload sends the build to App Store Connect in the same step. No altool or Transporter.
+          python3 -c "import os, plistlib; plistlib.dump({'method': os.environ['METHOD'], 'destination': 'upload', 'signingStyle': 'automatic', 'teamID': os.environ['TEAM_ID'], 'uploadSymbols': True, 'manageAppVersionAndBuildNumber': False}, open('build/ExportOptions-upload.plist', 'wb'))"
+          xcodebuild -exportArchive -archivePath build/LeaveBy.xcarchive -exportPath build/upload -exportOptionsPlist build/ExportOptions-upload.plist -allowProvisioningUpdates -authenticationKeyPath "$HOME/private_keys/AuthKey_${KEY_ID}.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" > build/upload.log 2>&1 || { tail -80 build/upload.log; echo; echo 'Upload failed. A missing app record in App Store Connect is the usual cause.'; exit 1; }
+          tail -20 build/upload.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LeaveBy-ipa
+          path: ios/build/ipa/*.ipa
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-testflight-logs
+          path: |
+            ios/build/archive.log
+            ios/build/export.log
+            ios/build/upload.log
+          retention-days: 7

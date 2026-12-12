@@ -1,0 +1,5 @@
+// Placeholders only. Real values go in Local.xcconfig (gitignored; CI writes it).
+APP_BUNDLE_ID = com.jprovolone.leaveby
+APP_TEAM_ID =
+
+#include? "Local.xcconfig"

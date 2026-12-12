@@ -1,0 +1,45 @@
+# XcodeGen spec. `xcodegen generate` in this directory writes LeaveBy.xcodeproj (not checked in).
+name: LeaveBy
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  LeaveBy:
+    type: application
+    platform: iOS
+    sources:
+      - path: LeaveBy
+    info:
+      path: LeaveBy/Info.plist
+      properties:
+        CFBundleDisplayName: LeaveBy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # Skips the export-compliance question on every build. Only valid if the app uses no custom encryption.
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        DEVELOPMENT_TEAM: $(APP_TEAM_ID)
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: false
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+schemes:
+  LeaveBy:
+    build:
+      targets:
+        LeaveBy: all
