@@ -46,39 +46,59 @@ struct TripSheet: View {
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let plan = model.plan {
-                Text("LeaveBy")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let plan = model.plan {
+                    Text("LeaveBy")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
-                Text("Leave at \(TripFormat.clockTime(plan.leaveAt))")
-                    .font(.largeTitle.bold())
-                    .monospacedDigit()
-                    .accessibilityIdentifier("leaveAtLabel")
+                    Text("Leave at \(TripFormat.clockTime(plan.leaveAt))")
+                        .font(.largeTitle.bold())
+                        .monospacedDigit()
+                        .accessibilityIdentifier("leaveAtLabel")
 
-                Text(TripFormat.summary(plan))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                if plan.isLate() {
-                    Label("Leave time has passed, so this arrival is at risk.", systemImage: "exclamationmark.triangle.fill")
+                    Text(TripFormat.summary(plan))
                         .font(.subheadline)
-                        .foregroundStyle(.orange)
-                }
-            } else {
-                Text("LeaveBy")
-                    .font(.largeTitle.bold())
+                        .foregroundStyle(.secondary)
 
-                Text(statusLine)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    if plan.isLate() {
+                        Label("Leave time has passed, so this arrival is at risk.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
+                    }
+                } else {
+                    Text("LeaveBy")
+                        .font(.largeTitle.bold())
+
+                    Text(statusLine)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            openInMapsButton
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
         .padding(.top, 6)
         .padding(.bottom, 8)
+    }
+
+    /// Hands the trip to Apple Maps. It sits in the header so it stays reachable at the smallest detent.
+    private var openInMapsButton: some View {
+        Button {
+            if let trip = model.trip {
+                MapsLauncher.open(trip)
+            }
+        } label: {
+            Label("Maps", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.regular)
+        .accessibilityLabel("Open route in Apple Maps")
+        .disabled(model.trip == nil)
     }
 
     private var statusLine: String {

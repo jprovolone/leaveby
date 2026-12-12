@@ -27,6 +27,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSLocationWhenInUseUsageDescription: LeaveBy uses your location as the default starting point.
+        NSContactsUsageDescription: LeaveBy looks up the addresses of people in your Contacts so you can pick them as a start, stop or destination.
         # Skips the export-compliance question on every build. Only valid if the app uses no custom encryption.
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

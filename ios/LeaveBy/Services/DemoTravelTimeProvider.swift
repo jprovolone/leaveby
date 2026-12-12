@@ -15,6 +15,24 @@ struct DemoTravelTimeProvider: TravelTimeProvider {
         return (12 + kilometres * 1.6) * 60
     }
 
+    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
+        let seconds = try await travelTime(from: from, to: to, arriveBy: arriveBy)
+        return RouteInfo(travelTime: seconds, path: Self.path(from: from, to: to))
+    }
+
+    /// A straight line stand in for real geometry: 24 points evenly spaced between
+    /// the two places, so demo screenshots draw a line instead of nothing.
+    private static func path(from: Place, to: Place) -> [Coordinate] {
+        let pointCount = 24
+        return (0..<pointCount).map { index in
+            let fraction = Double(index) / Double(pointCount - 1)
+            return Coordinate(
+                latitude: from.latitude + (to.latitude - from.latitude) * fraction,
+                longitude: from.longitude + (to.longitude - from.longitude) * fraction
+            )
+        }
+    }
+
     /// A short Nashville area trip: Spring Hill to the south, one stop in Franklin,
     /// then Kraft Drive in Nashville.
     static func demoTrip() -> Trip {

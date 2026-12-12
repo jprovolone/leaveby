@@ -1,9 +1,27 @@
 import Foundation
 
+/// One drive's answer: how long it takes and the drawn route geometry.
+struct RouteInfo: Sendable {
+    var travelTime: TimeInterval
+    var path: [Coordinate]
+}
+
 /// Anything that can say how long a drive takes. The real one asks MapKit, tests use a fake.
 protocol TravelTimeProvider: Sendable {
     /// Drive time in seconds from `from` to `to` so that you reach `to` at `arriveBy`.
     func travelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval
+
+    /// Drive time plus the drawn route between the two places.
+    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo
+}
+
+extension TravelTimeProvider {
+    /// Default: ask for the drive time only and report no geometry, so a
+    /// provider that only knows drive times still compiles.
+    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
+        let seconds = try await travelTime(from: from, to: to, arriveBy: arriveBy)
+        return RouteInfo(travelTime: seconds, path: [])
+    }
 }
 
 enum RouteError: Error, LocalizedError, Equatable {

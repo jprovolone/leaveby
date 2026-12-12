@@ -4,7 +4,7 @@ import MapKit
 /// Searches for places through `PlaceSearch` and hands the chosen one back via `onPick`.
 ///
 /// The search field is bound straight to `PlaceSearch.query`, so results update as
-/// the user types.
+/// the user types. People from Contacts are listed first, under their own header.
 struct PlaceSearchSheet: View {
 
     @ObservedObject var search: PlaceSearch
@@ -19,6 +19,16 @@ struct PlaceSearchSheet: View {
     @State private var isResolving = false
     @State private var errorMessage: String? = nil
 
+    /// People from Contacts, shown above the map completions.
+    private var contactSuggestions: [Suggestion] {
+        search.suggestions.filter { $0.kind == .contacts }
+    }
+
+    /// Map completions, for places and addresses.
+    private var placeSuggestions: [Suggestion] {
+        search.suggestions.filter { $0.kind == .places }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -30,25 +40,19 @@ struct PlaceSearchSheet: View {
                     }
                 }
 
-                Section {
-                    ForEach(search.suggestions) { suggestion in
-                        Button {
-                            resolve(suggestion)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(suggestion.title)
-                                    .foregroundStyle(.primary)
-
-                                if !suggestion.subtitle.isEmpty {
-                                    Text(suggestion.subtitle)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                if !contactSuggestions.isEmpty {
+                    Section("Contacts") {
+                        ForEach(contactSuggestions) { suggestion in
+                            suggestionRow(suggestion)
                         }
-                        .buttonStyle(.plain)
+                    }
+                }
+
+                if !placeSuggestions.isEmpty {
+                    Section {
+                        ForEach(placeSuggestions) { suggestion in
+                            suggestionRow(suggestion)
+                        }
                     }
                 }
             }
@@ -72,7 +76,7 @@ struct PlaceSearchSheet: View {
             .searchable(
                 text: $search.query,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Address or place"
+                prompt: "Address, place or person"
             )
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -85,10 +89,43 @@ struct PlaceSearchSheet: View {
         .onAppear {
             search.setRegion(region)
         }
+        .task { [search = self.search] in
+            // Ask for Contacts access once, on first use. A "no" simply means no
+            // contact rows: the field keeps working as a plain map search.
+            await search.requestContactAccessIfNeeded()
+        }
     }
 
     private var emptyMessage: String {
         search.query.isEmpty ? "Search for a place to use it in this trip." : "No matches."
+    }
+
+    /// One row of the suggestion list. Contact rows carry a person icon.
+    private func suggestionRow(_ suggestion: Suggestion) -> some View {
+        Button {
+            resolve(suggestion)
+        } label: {
+            HStack(spacing: 12) {
+                if suggestion.kind == .contacts {
+                    Image(systemName: "person.crop.circle")
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(suggestion.title)
+                        .foregroundStyle(.primary)
+
+                    if !suggestion.subtitle.isEmpty {
+                        Text(suggestion.subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func resolve(_ suggestion: Suggestion) {

@@ -23,7 +23,8 @@ enum RouteEngine {
             let to = points[i]
 
             // The legs are queried one at a time: each answer feeds the next query.
-            let travel = try await provider.travelTime(from: from, to: to, arriveBy: targetArrival)
+            let route = try await provider.route(from: from, to: to, arriveBy: targetArrival)
+            let travel = route.travelTime
 
             let arrival = targetArrival
             let departure = arrival.addingTimeInterval(-travel)
@@ -43,7 +44,8 @@ enum RouteEngine {
                     travelTime: travel,
                     departure: departure,
                     arrival: arrival,
-                    dwellAtDestination: dwellAtDestination
+                    dwellAtDestination: dwellAtDestination,
+                    path: route.path
                 )
             )
 

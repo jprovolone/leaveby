@@ -1,6 +1,26 @@
 import Foundation
 import CoreLocation
 
+/// A latitude and longitude pair. Plain data so it can be saved, compared and sent across actors.
+struct Coordinate: Hashable, Codable, Sendable {
+    var latitude: Double
+    var longitude: Double
+
+    init(latitude: Double, longitude: Double) {
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    init(_ c: CLLocationCoordinate2D) {
+        self.latitude = c.latitude
+        self.longitude = c.longitude
+    }
+
+    var clCoordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+}
+
 /// A named point on the map. Plain data so it can be saved, compared and faked in tests.
 struct Place: Identifiable, Hashable, Codable, Sendable {
     var id = UUID()
@@ -39,6 +59,8 @@ struct Leg: Identifiable, Hashable, Sendable {
     var departure: Date
     var arrival: Date
     var dwellAtDestination: TimeInterval
+    /// The drawn route for this drive. Empty when the provider has no geometry.
+    var path: [Coordinate] = []
 }
 
 /// The result: when to leave and the legs in chronological order.

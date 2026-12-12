@@ -4,31 +4,55 @@ import MapKit
 /// Real drive times, asked of Apple Maps.
 ///
 /// The only `TravelTimeProvider` the shipping app uses. It is stateless: build a request,
-/// ask for an ETA, and translate MapKit's errors into `RouteError`.
+/// ask for a route, and translate MapKit's errors into `RouteError`.
 struct MapKitTravelTimeProvider: TravelTimeProvider {
 
     /// MapKit throttles bursts of requests, so wait this long and then try once more.
     private static let retryDelay: Duration = .seconds(2)
 
     func travelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval {
+        try await route(from: from, to: to, arriveBy: arriveBy).travelTime
+    }
+
+    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
         do {
-            return try await expectedTravelTime(from: from, to: to, arriveBy: arriveBy)
+            return try await routeInfo(from: from, to: to, arriveBy: arriveBy)
         } catch let error as RouteError where error == .throttled {
             _ = try? await Task.sleep(for: Self.retryDelay)
-            return try await expectedTravelTime(from: from, to: to, arriveBy: arriveBy)
+            return try await routeInfo(from: from, to: to, arriveBy: arriveBy)
         }
     }
 
-    /// A single ETA request. Throws `RouteError`, never a raw MapKit error.
+    /// A single directions request. We ask for the whole route, not just the ETA,
+    /// so we get the drawn line as well as the drive time.
+    /// Throws `RouteError`, never a raw MapKit error.
     @MainActor
-    private func expectedTravelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval {
+    private func routeInfo(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
         let request = Self.makeRequest(from: from, to: to, arriveBy: arriveBy)
+        request.requestsAlternateRoutes = false
         do {
-            let response = try await MKDirections(request: request).calculateETA()
-            return response.expectedTravelTime
+            let response = try await MKDirections(request: request).calculate()
+            guard let route = response.routes.first else {
+                throw RouteError.noRoute(from: from.name, to: to.name)
+            }
+            return RouteInfo(
+                travelTime: route.expectedTravelTime,
+                path: Self.coordinates(of: route.polyline)
+            )
         } catch {
             throw Self.routeError(error, from: from, to: to)
         }
+    }
+
+    /// The polyline as our own coordinate type.
+    private static func coordinates(of polyline: MKPolyline) -> [Coordinate] {
+        let count = polyline.pointCount
+        var coordinates = [CLLocationCoordinate2D](
+            repeating: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+            count: count
+        )
+        polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: count))
+        return coordinates.map { Coordinate($0) }
     }
 
     private static func makeRequest(from: Place, to: Place, arriveBy: Date) -> MKDirections.Request {
