@@ -74,6 +74,19 @@ struct MainView: View {
         .mapStyle(.standard(elevation: .flat, showsTraffic: true))
         .tint(Brand.blue)
         .ignoresSafeArea()
+        .overlay(alignment: .topLeading) {
+            // The red and orange roads are traffic right now. The leave time uses traffic at the time you drive.
+            Label("Live traffic", systemImage: "dot.radiowaves.left.and.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color(.systemBackground)))
+                .padding(.leading, 16)
+                .padding(.top, 62)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("liveTrafficLabel")
+        }
         .task(id: model.trip) {
             await model.calculate()
         }
@@ -95,16 +108,16 @@ struct MainView: View {
 
     // MARK: Route lines
 
-    /// One leg of the route, drawn the way Apple Maps does it: a light casing
-    /// underneath and a narrower line on top. One colour per drive: blue when the road is
-    /// clear, orange or red when traffic slows this drive.
+    /// One leg of the route: a slim line with a thin white casing. It is narrow on purpose, so the
+    /// map's own live traffic (red and orange roads) shows on either side of it. The colour is this
+    /// drive's predicted traffic at the time you would be on it: blue when clear, orange or red when it slows you.
     @MapContentBuilder
     private func routeLine(_ coordinates: [CLLocationCoordinate2D], color: Color) -> some MapContent {
         MapPolyline(coordinates: coordinates)
-            .stroke(Color.white, style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+            .stroke(Color.white, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
 
         MapPolyline(coordinates: coordinates)
-            .stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
     }
 
     /// The other routes offered for a drive, in grey.
@@ -113,7 +126,7 @@ struct MainView: View {
         ForEach(leg.options.indices, id: \.self) { index in
             if index != leg.choice, !leg.options[index].path.isEmpty {
                 MapPolyline(coordinates: leg.options[index].path.map { $0.clCoordinate })
-                    .stroke(Color(white: 0.62), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    .stroke(Color(white: 0.62), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             }
         }
     }
