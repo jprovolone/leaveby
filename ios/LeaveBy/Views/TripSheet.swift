@@ -343,8 +343,8 @@ struct TripSheet: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .accessibilityIdentifier("timeModePicker")
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowBackground(Brand.card)
+            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
 
             DatePicker(
                 model.mode.title,
