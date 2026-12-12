@@ -64,6 +64,8 @@ enum TripIntentError: Error, CustomLocalizedStringResourceConvertible {
     case placeNotFound(String)
     case noStart
     case noRoute
+    case noEvent
+    case calendarDenied
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -73,6 +75,10 @@ enum TripIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "I don't know where you're starting from. Open LeaveBy once to allow location, or name a starting place."
         case .noRoute:
             return "I couldn't work out a drive for that trip."
+        case .noEvent:
+            return "I don't see an upcoming event with a place in the next 7 days."
+        case .calendarDenied:
+            return "LeaveBy can't read your calendar yet. Open LeaveBy, tap Plan from a calendar event, and allow access."
         }
     }
 }

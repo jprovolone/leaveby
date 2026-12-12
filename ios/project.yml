@@ -29,6 +29,7 @@ targets:
         NSLocationWhenInUseUsageDescription: LeaveBy uses your location as the default starting point.
         NSRemindersFullAccessUsageDescription: LeaveBy adds a reminder to Reminders when you ask it to remind you when to leave.
         LSApplicationQueriesSchemes: [comgooglemaps]
+        NSCalendarsFullAccessUsageDescription: LeaveBy reads your upcoming events so it can plan the drive to one and tell you when to leave.
         NSContactsUsageDescription: LeaveBy looks up the addresses of people in your Contacts so you can pick them as a start, stop or destination.
         # Skips the export-compliance question on every build. Only valid if the app uses no custom encryption.
         ITSAppUsesNonExemptEncryption: false

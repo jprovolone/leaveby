@@ -62,6 +62,7 @@ struct TripSheet: View {
     @FocusState private var timeFieldFocused: Bool
     @State private var chooseMapsApp = false
     @State private var reminderMessage: String? = nil
+    @State private var showCalendar = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -76,6 +77,9 @@ struct TripSheet: View {
                 apply(place, to: field)
                 editing = nil
             }
+        }
+        .sheet(isPresented: $showCalendar) {
+            CalendarEventsSheet(model: model, location: location)
         }
         .sensoryFeedback(.success, trigger: model.plan)
         .confirmationDialog("Open route in", isPresented: $chooseMapsApp, titleVisibility: .visible) {
@@ -385,6 +389,14 @@ struct TripSheet: View {
                     editing = .destination
                 }
                 .accessibilityIdentifier("destinationRow")
+
+                Button {
+                    showCalendar = true
+                } label: {
+                    Label("Plan from a calendar event", systemImage: "calendar.badge.clock")
+                        .font(.subheadline)
+                }
+                .accessibilityIdentifier("importCalendarButton")
             } header: {
                 SectionTitle(title: "Where", systemImage: "mappin.and.ellipse")
             }
