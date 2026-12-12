@@ -1,0 +1,21 @@
+import Foundation
+
+/// Anything that can say how long a drive takes. The real one asks MapKit, tests use a fake.
+protocol TravelTimeProvider: Sendable {
+    /// Drive time in seconds from `from` to `to` so that you reach `to` at `arriveBy`.
+    func travelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval
+}
+
+enum RouteError: Error, LocalizedError, Equatable {
+    case noRoute(from: String, to: String)
+    case throttled
+    case underlying(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noRoute(let a, let b): return "No driving route from \(a) to \(b)."
+        case .throttled: return "Apple Maps is busy. Try again in a minute."
+        case .underlying(let m): return m
+        }
+    }
+}

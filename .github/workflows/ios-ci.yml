@@ -1,0 +1,149 @@
+# Continuous integration for LeaveBy: builds the app and runs the unit + UI test suites on a simulator.
+# Simulator builds need no code signing, so CODE_SIGNING_ALLOWED=NO keeps this job self-contained.
+# Config/Local.xcconfig is gitignored, so CI writes it here (same as the TestFlight workflow).
+
+name: iOS CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-ci.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+
+      - name: Write Config/Local.xcconfig
+        run: |
+          cat > Config/Local.xcconfig <<'EOF'
+          APP_BUNDLE_ID = com.jprovolone.leaveby
+          APP_TEAM_ID =
+          EOF
+          cat Config/Local.xcconfig
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Pick an available iPhone simulator
+        run: |
+          UDID=$(python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+
+          raw = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
+          )
+          devices = json.loads(raw).get("devices", {})
+
+          def ios_version(runtime_id):
+              m = re.search(r"iOS[-.](\d+)(?:[-.](\d+))?", runtime_id)
+              return (int(m.group(1)), int(m.group(2) or 0)) if m else None
+
+          found = []
+          for runtime_id, sims in devices.items():
+              version = ios_version(runtime_id)
+              if version is None:
+                  continue
+              for sim in sims:
+                  if sim.get("isAvailable") is False:
+                      continue
+                  found.append((version, sim.get("name", ""), sim["udid"]))
+
+          if not found:
+              sys.exit("no available iOS simulators found")
+
+          # Newest iOS runtime first, preferring an iPhone Pro model on that runtime.
+          found.sort(reverse=True)
+          pros = [s for s in found if "iPhone" in s[1] and "Pro" in s[1]]
+          iphones = [s for s in found if "iPhone" in s[1]]
+          version, name, udid = (pros or iphones or found)[0]
+          print("selected simulator: %s (iOS %d.%d)" % (name, version[0], version[1]), file=sys.stderr)
+          print(udid)
+          PY
+          )
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          echo "selected simulator UDID: $UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Run tests
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test \
+            -project LeaveBy.xcodeproj \
+            -scheme LeaveBy \
+            -destination "id=$UDID" \
+            -resultBundlePath build/Test.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/test.log
+
+      - name: Test log tail on failure
+        if: failure()
+        run: |
+          if [ -f build/test.log ]; then
+            echo '===== last 100 lines of build/test.log ====='
+            tail -100 build/test.log
+          else
+            echo 'build/test.log was never written'
+          fi
+
+      - name: Export screenshots from the result bundle
+        if: always()
+        run: |
+          if [ ! -d build/Test.xcresult ]; then
+            echo '::warning::build/Test.xcresult is missing, nothing to export'
+            exit 0
+          fi
+          mkdir -p build/screenshots
+          if ! xcrun xcresulttool export attachments --path build/Test.xcresult --output-path build/screenshots; then
+            echo '::warning::xcresulttool export attachments failed, continuing without screenshots'
+          fi
+          ls -R build/screenshots || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: ios/build/screenshots
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: ios/build/Test.xcresult
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-log
+          path: ios/build/test.log
+          if-no-files-found: warn
+          retention-days: 14

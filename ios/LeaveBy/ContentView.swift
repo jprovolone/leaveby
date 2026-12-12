@@ -1,13 +1,11 @@
 import SwiftUI
 
+/// The root of the app.
+///
+/// `MainView` owns the map, the trip sheet and the view model, so this stays a one
+/// line wrapper that both the app and any preview can share.
 struct ContentView: View {
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 48))
-            Text("LeaveBy")
-                .font(.title2.bold())
-        }
-        .padding()
+        MainView()
     }
 }
