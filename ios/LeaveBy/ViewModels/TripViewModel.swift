@@ -15,8 +15,10 @@ final class TripViewModel: ObservableObject {
     @Published var stops: [Stop] = []
     /// Where the trip ends. Nil until the user chooses a place.
     @Published var destination: Place?
-    /// The time the user has to be at the destination.
-    @Published var arriveBy: Date
+    /// Whether `time` is when you leave or when you must arrive.
+    @Published var mode: TimeMode = .arriveBy
+    /// The time the user pinned down. Includes the day.
+    @Published var time: Date
     /// The latest plan. Nil while the trip is incomplete or the last try failed.
     @Published private(set) var plan: Plan?
     /// True while RouteEngine is working.
@@ -32,7 +34,7 @@ final class TripViewModel: ObservableObject {
 
     init(provider: TravelTimeProvider) {
         self.provider = provider
-        self.arriveBy = TripViewModel.defaultArriveBy()
+        self.time = TripViewModel.defaultTime(for: .arriveBy)
     }
 
     /// The same as `init(provider:)` with a trip already filled in. Used by demo mode.
@@ -46,11 +48,24 @@ final class TripViewModel: ObservableObject {
     /// The trip the engine can plan. Nil until both ends are known.
     var trip: Trip? {
         guard let start = start, let destination = destination else { return nil }
-        return Trip(start: start, stops: stops, destination: destination, arriveBy: arriveBy)
+        return Trip(start: start, stops: stops, destination: destination, mode: mode, time: time)
     }
 
     /// True when there is enough information to produce a plan.
     var isReady: Bool { trip != nil }
+
+    /// Default time for a mode. Leave at starts at the next five minutes, today.
+    static func defaultTime(for mode: TimeMode, now: Date = Date(), calendar: Calendar = .current) -> Date {
+        switch mode {
+        case .arriveBy:
+            return defaultArriveBy(now: now, calendar: calendar)
+        case .leaveAt:
+            let minute = calendar.component(.minute, from: now)
+            let add = 5 - (minute % 5)
+            let rounded = calendar.date(byAdding: .minute, value: add, to: now) ?? now
+            return calendar.date(bySetting: .second, value: 0, of: rounded) ?? rounded
+        }
+    }
 
     /// Default arrive by: the next whole hour from now, plus one more hour.
     /// At 2:23 pm this gives 4:00 pm, so the default is never in the past.
@@ -68,7 +83,8 @@ final class TripViewModel: ObservableObject {
         start = trip.start
         stops = trip.stops
         destination = trip.destination
-        arriveBy = trip.arriveBy
+        mode = trip.mode
+        time = trip.time
     }
 
     // MARK: Planning
@@ -179,7 +195,10 @@ enum TripFormat {
         if dwell > 0 {
             parts.append("\(dwell) min at stops")
         }
-        parts.append("arrive by \(clockTime(plan.arriveBy))")
+        switch plan.mode {
+        case .arriveBy: parts.append("arrive by \(clockTime(plan.arriveBy))")
+        case .leaveAt: parts.append("arrive \(clockTime(plan.arriveBy))")
+        }
         return parts.joined(separator: ", ")
     }
 }

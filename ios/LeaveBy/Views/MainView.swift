@@ -55,7 +55,7 @@ struct MainView: View {
         }
         .sheet(isPresented: .constant(true)) {
             TripSheet(model: model, search: search, location: location)
-                .presentationDetents([.height(120), .medium, .large])
+                .presentationDetents([.height(150), .medium, .large])
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
                 .interactiveDismissDisabled()

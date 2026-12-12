@@ -8,18 +8,18 @@ struct RouteInfo: Sendable {
 
 /// Anything that can say how long a drive takes. The real one asks MapKit, tests use a fake.
 protocol TravelTimeProvider: Sendable {
-    /// Drive time in seconds from `from` to `to` so that you reach `to` at `arriveBy`.
-    func travelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval
+    /// Drive time in seconds from `from` to `to` for the given timing: arriving at, or departing at, a time.
+    func travelTime(from: Place, to: Place, timing: Timing) async throws -> TimeInterval
 
     /// Drive time plus the drawn route between the two places.
-    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo
+    func route(from: Place, to: Place, timing: Timing) async throws -> RouteInfo
 }
 
 extension TravelTimeProvider {
     /// Default: ask for the drive time only and report no geometry, so a
     /// provider that only knows drive times still compiles.
-    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
-        let seconds = try await travelTime(from: from, to: to, arriveBy: arriveBy)
+    func route(from: Place, to: Place, timing: Timing) async throws -> RouteInfo {
+        let seconds = try await travelTime(from: from, to: to, timing: timing)
         return RouteInfo(travelTime: seconds, path: [])
     }
 }

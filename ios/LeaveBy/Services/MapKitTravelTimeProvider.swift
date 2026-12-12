@@ -10,16 +10,16 @@ struct MapKitTravelTimeProvider: TravelTimeProvider {
     /// MapKit throttles bursts of requests, so wait this long and then try once more.
     private static let retryDelay: Duration = .seconds(2)
 
-    func travelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval {
-        try await route(from: from, to: to, arriveBy: arriveBy).travelTime
+    func travelTime(from: Place, to: Place, timing: Timing) async throws -> TimeInterval {
+        try await route(from: from, to: to, timing: timing).travelTime
     }
 
-    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
+    func route(from: Place, to: Place, timing: Timing) async throws -> RouteInfo {
         do {
-            return try await routeInfo(from: from, to: to, arriveBy: arriveBy)
+            return try await routeInfo(from: from, to: to, timing: timing)
         } catch let error as RouteError where error == .throttled {
             _ = try? await Task.sleep(for: Self.retryDelay)
-            return try await routeInfo(from: from, to: to, arriveBy: arriveBy)
+            return try await routeInfo(from: from, to: to, timing: timing)
         }
     }
 
@@ -27,8 +27,8 @@ struct MapKitTravelTimeProvider: TravelTimeProvider {
     /// so we get the drawn line as well as the drive time.
     /// Throws `RouteError`, never a raw MapKit error.
     @MainActor
-    private func routeInfo(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
-        let request = Self.makeRequest(from: from, to: to, arriveBy: arriveBy)
+    private func routeInfo(from: Place, to: Place, timing: Timing) async throws -> RouteInfo {
+        let request = Self.makeRequest(from: from, to: to, timing: timing)
         request.requestsAlternateRoutes = false
         do {
             let response = try await MKDirections(request: request).calculate()
@@ -55,16 +55,21 @@ struct MapKitTravelTimeProvider: TravelTimeProvider {
         return coordinates.map { Coordinate($0) }
     }
 
-    private static func makeRequest(from: Place, to: Place, arriveBy: Date) -> MKDirections.Request {
+    private static func makeRequest(from: Place, to: Place, timing: Timing) -> MKDirections.Request {
         let request = MKDirections.Request()
         request.source = from.mapItem
         request.destination = to.mapItem
         request.transportType = .automobile
-        if arriveBy > Date() {
-            request.arrivalDate = arriveBy
-        } else {
-            // MapKit rejects dates in the past, so fall back to "leave now".
-            request.departureDate = Date()
+        switch timing {
+        case .arriveBy(let date):
+            if date > Date() {
+                request.arrivalDate = date
+            } else {
+                // MapKit rejects dates in the past, so fall back to "leave now".
+                request.departureDate = Date()
+            }
+        case .departAt(let date):
+            request.departureDate = max(date, Date())
         }
         return request
     }

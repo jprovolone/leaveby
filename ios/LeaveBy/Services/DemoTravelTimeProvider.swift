@@ -8,15 +8,15 @@ import CoreLocation
 /// 35 km/h average for in town driving.
 struct DemoTravelTimeProvider: TravelTimeProvider {
 
-    func travelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval {
+    func travelTime(from: Place, to: Place, timing: Timing) async throws -> TimeInterval {
         let start = CLLocation(latitude: from.latitude, longitude: from.longitude)
         let end = CLLocation(latitude: to.latitude, longitude: to.longitude)
         let kilometres = start.distance(from: end) / 1_000
         return (12 + kilometres * 1.6) * 60
     }
 
-    func route(from: Place, to: Place, arriveBy: Date) async throws -> RouteInfo {
-        let seconds = try await travelTime(from: from, to: to, arriveBy: arriveBy)
+    func route(from: Place, to: Place, timing: Timing) async throws -> RouteInfo {
+        let seconds = try await travelTime(from: from, to: to, timing: timing)
         return RouteInfo(travelTime: seconds, path: Self.path(from: from, to: to))
     }
 
@@ -60,7 +60,7 @@ struct DemoTravelTimeProvider: TravelTimeProvider {
                 latitude: 36.1188,
                 longitude: -86.7712
             ),
-            arriveBy: demoArriveBy()
+            time: demoArriveBy()
         )
     }
 

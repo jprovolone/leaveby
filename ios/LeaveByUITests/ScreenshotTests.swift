@@ -36,6 +36,15 @@ final class ScreenshotTests: XCTestCase {
             snap(app, "02-add-stop")
         }
 
-        snap(app, "03-final")
+        let hero = app.staticTexts["leaveAtLabel"]
+        if hero.exists {
+            hero.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            snap(app, "03-expanded")
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+        }
+
+        snap(app, "04-final")
     }
 }

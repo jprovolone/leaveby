@@ -43,8 +43,8 @@ private struct FakeProvider: TravelTimeProvider {
         self.failure = failure
     }
 
-    func travelTime(from: Place, to: Place, arriveBy: Date) async throws -> TimeInterval {
-        recorder.record(ProviderCall(from: from.name, to: to.name, arriveBy: arriveBy))
+    func travelTime(from: Place, to: Place, timing: Timing) async throws -> TimeInterval {
+        recorder.record(ProviderCall(from: from.name, to: to.name, arriveBy: timing.date))
 
         if let failure = failure {
             throw failure
@@ -65,12 +65,13 @@ final class RouteEngineTests: XCTestCase {
         Place(name: name, address: name + " address", latitude: 0, longitude: 0)
     }
 
-    private func trip(stops: [Stop], arriveBy: Date) -> Trip {
+    private func trip(stops: [Stop], arriveBy: Date, mode: TimeMode = .arriveBy) -> Trip {
         Trip(
             start: place("Start"),
             stops: stops,
             destination: place("Destination"),
-            arriveBy: arriveBy
+            mode: mode,
+            time: arriveBy
         )
     }
 
@@ -186,5 +187,36 @@ final class RouteEngineTests: XCTestCase {
         XCTAssertTrue(plan.isLate(now: plan.leaveAt.addingTimeInterval(1)))
         XCTAssertFalse(plan.isLate(now: plan.leaveAt))
         XCTAssertFalse(plan.isLate(now: plan.leaveAt.addingTimeInterval(-1)))
+    }
+
+    // 5) Leave at: plan forwards, dwell added after each stop, arrival is the output.
+    func testLeaveAtPlansForwards() async throws {
+        let start = reference
+        let minute: TimeInterval = 60
+        let stop1 = Stop(place: place("Stop1"), minutes: 10)
+
+        let provider = FakeProvider(travelTimes: [
+            travelKey("Start", "Stop1"): 15 * minute,
+            travelKey("Stop1", "Destination"): 25 * minute
+        ])
+
+        let plan = try await RouteEngine.plan(
+            for: trip(stops: [stop1], arriveBy: start, mode: .leaveAt),
+            provider: provider
+        )
+
+        XCTAssertEqual(plan.mode, .leaveAt)
+        XCTAssertEqual(plan.leaveAt, start)
+        XCTAssertEqual(plan.legs.count, 2)
+        XCTAssertEqual(plan.legs[0].departure, start)
+        XCTAssertEqual(plan.legs[0].arrival, start.addingTimeInterval(15 * minute))
+        XCTAssertEqual(plan.legs[1].departure, start.addingTimeInterval(25 * minute))
+        XCTAssertEqual(plan.legs[1].arrival, start.addingTimeInterval(50 * minute))
+        XCTAssertEqual(plan.arriveBy, start.addingTimeInterval(50 * minute))
+
+        XCTAssertEqual(provider.recorder.calls, [
+            ProviderCall(from: "Start", to: "Stop1", arriveBy: start),
+            ProviderCall(from: "Stop1", to: "Destination", arriveBy: start.addingTimeInterval(25 * minute))
+        ])
     }
 }
