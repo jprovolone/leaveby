@@ -15,9 +15,14 @@ struct MainView: View {
 
     @State private var camera: MapCameraPosition = .automatic
     /// Where the sheet rests. Starts small so the map shows, or medium when launched with -expanded (UI tests).
-    @State private var detent: PresentationDetent = ProcessInfo.processInfo.arguments.contains("-expanded")
-        ? .medium
-        : .height(195)
+    @State private var detent: PresentationDetent = MainView.startingDetent
+
+    private static var startingDetent: PresentationDetent {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-large") { return .large }
+        if arguments.contains("-expanded") { return .medium }
+        return .height(195)
+    }
 
     var body: some View {
         Map(position: $camera) {

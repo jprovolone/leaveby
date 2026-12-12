@@ -47,5 +47,17 @@ final class ScreenshotTests: XCTestCase {
         }
 
         snap(app, "05-final")
+
+        // A second launch with the sheet fully up, to see the When section on the Trip tab.
+        app.terminate()
+        let tall = XCUIApplication()
+        tall.launchArguments += ["-demo", "-large"]
+        tall.launch()
+        Thread.sleep(forTimeInterval: 3)
+        snap(tall, "06-trip-large")
+
+        tall.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        snap(tall, "07-trip-large-scrolled")
     }
 }
