@@ -1,10 +1,12 @@
-import SwiftUI
+import CoreLocation
+import EventKit
 import MapKit
+import SwiftUI
 
 /// Searches for places through `PlaceSearch` and hands the chosen one back via `onPick`.
 ///
-/// The search field is bound straight to `PlaceSearch.query`, so results update as
-/// the user types. People from Contacts are listed first, under their own header.
+/// With nothing typed it shows suggestions, Places and Recents, like Apple Maps. Once the user
+/// types, results update as they go, with people from Contacts listed first.
 struct PlaceSearchSheet: View {
 
     @ObservedObject var search: PlaceSearch
@@ -12,64 +14,51 @@ struct PlaceSearchSheet: View {
     /// The area results should favour, normally the area of the current trip.
     let region: MKCoordinateRegion
 
+    /// Where the user is, for the distance under each saved place. Optional.
+    var origin: CLLocationCoordinate2D? = nil
+
     /// Called with the resolved place once the user picks a suggestion.
     let onPick: (Place) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var library = PlaceLibrary.shared
     @State private var isResolving = false
     @State private var errorMessage: String? = nil
+    @State private var events: [CalendarCandidate] = []
 
-    /// People from Contacts, shown above the map completions.
     private var contactSuggestions: [Suggestion] {
         search.suggestions.filter { $0.kind == .contacts }
     }
 
-    /// Map completions, for places and addresses.
     private var placeSuggestions: [Suggestion] {
         search.suggestions.filter { $0.kind == .places }
     }
 
     var body: some View {
         NavigationStack {
-            List {
-                if let message = errorMessage {
-                    Section {
-                        Label(message, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if !contactSuggestions.isEmpty {
-                    Section("Contacts") {
-                        ForEach(contactSuggestions) { suggestion in
-                            suggestionRow(suggestion)
+            Group {
+                if search.query.isEmpty {
+                    VStack(spacing: 0) {
+                        if let message = errorMessage {
+                            Label(message, systemImage: "exclamationmark.triangle")
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .padding(.horizontal, 20).padding(.top, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        PlacesHome(
+                            library: library,
+                            events: events,
+                            origin: origin,
+                            onPick: { choose($0) },
+                            onPickEvent: { pickEvent($0) }
+                        )
                     }
-                }
-
-                if !placeSuggestions.isEmpty {
-                    Section {
-                        ForEach(placeSuggestions) { suggestion in
-                            suggestionRow(suggestion)
-                        }
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .overlay {
-                if search.suggestions.isEmpty && !isResolving {
-                    Text(emptyMessage)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
+                } else {
+                    results
                 }
             }
             .overlay {
-                if isResolving {
-                    ProgressView()
-                }
+                if isResolving { ProgressView() }
             }
             .navigationTitle("Add a place")
             .navigationBarTitleDisplayMode(.inline)
@@ -80,9 +69,7 @@ struct PlaceSearchSheet: View {
             )
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
+                    Button("Cancel") { dismiss() }
                 }
             }
         }
@@ -90,35 +77,63 @@ struct PlaceSearchSheet: View {
             search.setRegion(region)
         }
         .task { [search = self.search] in
-            // Ask for Contacts access once, on first use. A "no" simply means no
-            // contact rows: the field keeps working as a plain map search.
+            // Ask for Contacts access once, on first use. A "no" simply means no contact rows.
             await search.requestContactAccessIfNeeded()
+            await library.loadMyCard()
+        }
+        .task {
+            // Only suggest events when Calendar access was already given. Opening this sheet never asks.
+            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
+            if let upcoming = try? await CalendarSource.upcomingEvents() {
+                events = Array(upcoming.prefix(2))
+            }
         }
     }
 
-    private var emptyMessage: String {
-        search.query.isEmpty ? "Search for a place to use it in this trip." : "No matches."
+    // MARK: Results
+
+    private var results: some View {
+        List {
+            if let message = errorMessage {
+                Section {
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if !contactSuggestions.isEmpty {
+                Section("Contacts") {
+                    ForEach(contactSuggestions) { suggestionRow($0) }
+                }
+            }
+            if !placeSuggestions.isEmpty {
+                Section {
+                    ForEach(placeSuggestions) { suggestionRow($0) }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .overlay {
+            if search.suggestions.isEmpty && !isResolving {
+                Text("No matches.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
     }
 
-    /// One row of the suggestion list. Contact rows carry a person icon.
     private func suggestionRow(_ suggestion: Suggestion) -> some View {
         Button {
-            resolve(suggestion)
+            resolve(suggestion, thenSave: false)
         } label: {
             HStack(spacing: 12) {
-                if suggestion.kind == .contacts {
-                    Image(systemName: "person.crop.circle")
-                        .foregroundStyle(.secondary)
-                }
-
+                RoundIcon(
+                    symbol: suggestion.kind == .contacts ? "person.fill" : "mappin",
+                    tint: suggestion.kind == .contacts ? Color(.systemGray) : PlaceKind.pin.tint,
+                    size: 36
+                )
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(suggestion.title)
-                        .foregroundStyle(.primary)
-
+                    Text(suggestion.title).foregroundStyle(.primary)
                     if !suggestion.subtitle.isEmpty {
-                        Text(suggestion.subtitle)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(suggestion.subtitle).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -126,9 +141,39 @@ struct PlaceSearchSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("Add to Places", systemImage: "star") {
+                resolve(suggestion, thenSave: true)
+            }
+        }
     }
 
-    private func resolve(_ suggestion: Suggestion) {
+    // MARK: Choosing
+
+    private func choose(_ place: Place) {
+        library.recordRecent(place)
+        onPick(place)
+        dismiss()
+    }
+
+    private func pickEvent(_ event: CalendarCandidate) {
+        guard !isResolving else { return }
+        isResolving = true
+        errorMessage = nil
+        Task {
+            do {
+                let place = try await CalendarSource.place(for: event, near: origin)
+                isResolving = false
+                choose(place)
+            } catch {
+                isResolving = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// Resolves a suggestion. With `thenSave` it only adds the place to Places and stays on screen.
+    private func resolve(_ suggestion: Suggestion, thenSave: Bool) {
         guard !isResolving else { return }
         isResolving = true
         errorMessage = nil
@@ -137,8 +182,11 @@ struct PlaceSearchSheet: View {
             do {
                 let place = try await search.resolve(suggestion)
                 isResolving = false
-                onPick(place)
-                dismiss()
+                if thenSave {
+                    library.addFavorite(place)
+                } else {
+                    choose(place)
+                }
             } catch {
                 isResolving = false
                 errorMessage = error.localizedDescription

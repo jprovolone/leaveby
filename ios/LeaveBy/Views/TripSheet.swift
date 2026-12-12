@@ -73,7 +73,11 @@ struct TripSheet: View {
         }
         .tint(Brand.blue)
         .sheet(item: $editing) { field in
-            PlaceSearchSheet(search: search, region: searchRegion) { place in
+            PlaceSearchSheet(
+                search: search,
+                region: searchRegion,
+                origin: location.current?.coordinate ?? model.start?.coordinate
+            ) { place in
                 apply(place, to: field)
                 editing = nil
             }
