@@ -38,6 +38,8 @@ struct PlacesHome: View {
     let events: [CalendarCandidate]
     let origin: CLLocationCoordinate2D?
     let onPick: (Place) -> Void
+    /// Asks the sheet to search for a place to save as Home or Work.
+    let onSet: (PlaceKind) -> Void
     let onPickEvent: (CalendarCandidate) -> Void
 
     var body: some View {
@@ -84,19 +86,44 @@ struct PlacesHome: View {
     private var placesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             header("Places")
-            if library.places.isEmpty {
-                Text("Home and Work come from your contact card. Save others from Recents or a search result with Add to Places.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 16) {
-                        ForEach(library.places) { saved in tile(saved) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 16) {
+                    if let home = library.home {
+                        tile(SavedPlace(kind: .home, place: home))
+                    } else {
+                        emptyTile(.home)
                     }
-                    .padding(.horizontal, 20)
+                    if let work = library.work {
+                        tile(SavedPlace(kind: .work, place: work))
+                    } else {
+                        emptyTile(.work)
+                    }
+                    ForEach(library.favorites) { saved in tile(saved) }
                 }
+                .padding(.horizontal, 20)
             }
         }
+    }
+
+    /// Home or Work that is not set yet: a dashed circle that opens the search.
+    private func emptyTile(_ kind: PlaceKind) -> some View {
+        Button { onSet(kind) } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle().strokeBorder(kind.tint, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                    Image(systemName: kind.symbol)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(kind.tint)
+                }
+                .frame(width: 72, height: 72)
+                Text(kind == .home ? "Set Home" : "Set Work")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                    .lineLimit(1).frame(width: 80)
+                Text(" ").font(.subheadline)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(kind == .home ? "setHomeTile" : "setWorkTile")
     }
 
     private func tile(_ saved: SavedPlace) -> some View {
@@ -113,9 +140,14 @@ struct PlacesHome: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            if library.favorites.contains(where: { $0.id == saved.id }) {
+            if saved.kind == .pin {
                 Button("Remove from Places", systemImage: "trash", role: .destructive) {
                     library.removeFavorite(saved.id)
+                }
+            } else {
+                Button("Change \(saved.title)", systemImage: "pencil") { onSet(saved.kind) }
+                Button("Remove \(saved.title)", systemImage: "trash", role: .destructive) {
+                    library.set(saved.kind, to: nil)
                 }
             }
         }

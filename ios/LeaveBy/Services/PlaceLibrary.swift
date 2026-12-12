@@ -1,5 +1,4 @@
 import Combine
-import Contacts
 import CoreLocation
 import Foundation
 
@@ -57,38 +56,9 @@ enum PlaceListRules {
     }
 }
 
-/// Home and Work as written on the user's own contact card.
-private struct CardAddress: Sendable {
-    let kind: PlaceKind
-    let address: String
-}
-
-private enum MyCardReader {
-
-    static func addresses() -> [CardAddress] {
-        let store = CNContactStore()
-        let keys: [CNKeyDescriptor] = [CNContactPostalAddressesKey as CNKeyDescriptor]
-        guard let me = try? store.unifiedMeContactWithKeys(toFetch: keys) else { return [] }
-
-        var found: [CardAddress] = []
-        for labeled in me.postalAddresses {
-            let kind: PlaceKind
-            switch labeled.label {
-            case CNLabelHome: kind = .home
-            case CNLabelWork: kind = .work
-            default: continue
-            }
-            guard !found.contains(where: { $0.kind == kind }) else { continue }
-            let text = CNPostalAddressFormatter.string(from: labeled.value, style: .mailingAddress)
-                .replacingOccurrences(of: "\n", with: ", ")
-            if !text.isEmpty { found.append(CardAddress(kind: kind, address: text)) }
-        }
-        return found
-    }
-}
-
 /// The user's own Places and Recents. Apple Maps keeps its favorites and history private, so
-/// LeaveBy cannot read them. This is LeaveBy's own list, plus Home and Work from the contact card.
+/// LeaveBy cannot read them, and iOS does not expose the user's contact card. This is LeaveBy's own
+/// list: Home and Work the user sets once, plus any places they save.
 @MainActor
 final class PlaceLibrary: ObservableObject {
 
@@ -96,7 +66,8 @@ final class PlaceLibrary: ObservableObject {
 
     @Published private(set) var favorites: [SavedPlace] = []
     @Published private(set) var recents: [Place] = []
-    @Published private(set) var cardPlaces: [SavedPlace] = []
+    @Published private(set) var home: Place? = nil
+    @Published private(set) var work: Place? = nil
 
     private let defaults: UserDefaults
     private let storageKey = "placeLibrary.v1"
@@ -104,6 +75,8 @@ final class PlaceLibrary: ObservableObject {
     private struct Stored: Codable {
         var favorites: [SavedPlace]
         var recents: [Place]
+        var home: Place? = nil
+        var work: Place? = nil
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -112,18 +85,28 @@ final class PlaceLibrary: ObservableObject {
            let stored = try? JSONDecoder().decode(Stored.self, from: data) {
             favorites = stored.favorites
             recents = stored.recents
+            home = stored.home
+            work = stored.work
         }
     }
 
-    /// Home and Work from the contact card first, then the places the user saved.
+    /// Home and Work first when set, then the places the user saved.
     var places: [SavedPlace] {
-        var seen = Set<String>()
         var list: [SavedPlace] = []
-        for item in cardPlaces + favorites {
-            let key = PlaceListRules.key(item.place)
-            if seen.insert(key).inserted { list.append(item) }
+        if let home { list.append(SavedPlace(kind: .home, place: home)) }
+        if let work { list.append(SavedPlace(kind: .work, place: work)) }
+        return list + favorites
+    }
+
+    /// Home or Work, set by the user. Passing nil clears it.
+    func set(_ kind: PlaceKind, to place: Place?) {
+        let named = place.map { Place(name: kind == .home ? "Home" : "Work", address: $0.address.isEmpty ? $0.name : $0.address, latitude: $0.latitude, longitude: $0.longitude) }
+        switch kind {
+        case .home: home = named
+        case .work: work = named
+        case .pin: return
         }
-        return list
+        save()
     }
 
     func isSaved(_ place: Place) -> Bool {
@@ -152,29 +135,8 @@ final class PlaceLibrary: ObservableObject {
         save()
     }
 
-    /// Reads Home and Work from the user's contact card, when Contacts access is already granted.
-    func loadMyCard() async {
-        guard cardPlaces.isEmpty,
-              CNContactStore.authorizationStatus(for: .contacts) == .authorized else { return }
-        let found = await Task.detached { MyCardReader.addresses() }.value
-
-        var result: [SavedPlace] = []
-        for item in found {
-            guard let placemark = try? await CLGeocoder().geocodeAddressString(item.address).first,
-                  let coordinate = placemark.location?.coordinate else { continue }
-            let place = Place(
-                name: item.kind == .home ? "Home" : "Work",
-                address: item.address,
-                latitude: coordinate.latitude,
-                longitude: coordinate.longitude
-            )
-            result.append(SavedPlace(kind: item.kind, place: place))
-        }
-        cardPlaces = result
-    }
-
     private func save() {
-        guard let data = try? JSONEncoder().encode(Stored(favorites: favorites, recents: recents)) else { return }
+        guard let data = try? JSONEncoder().encode(Stored(favorites: favorites, recents: recents, home: home, work: work)) else { return }
         defaults.set(data, forKey: storageKey)
     }
 }

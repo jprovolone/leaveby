@@ -25,6 +25,8 @@ struct PlaceSearchSheet: View {
     @State private var isResolving = false
     @State private var errorMessage: String? = nil
     @State private var events: [CalendarCandidate] = []
+    /// When set, the next pick is saved as Home or Work instead of being used for the trip.
+    @State private var settingKind: PlaceKind? = nil
 
     private var contactSuggestions: [Suggestion] {
         search.suggestions.filter { $0.kind == .contacts }
@@ -34,11 +36,25 @@ struct PlaceSearchSheet: View {
         search.suggestions.filter { $0.kind == .places }
     }
 
+    private var title: String {
+        switch settingKind {
+        case .home: return "Set Home"
+        case .work: return "Set Work"
+        default: return "Add a place"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
                 if search.query.isEmpty {
                     VStack(spacing: 0) {
+                        if let kind = settingKind {
+                            Text("Search for your \(kind == .home ? "home" : "work") address.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .padding(.horizontal, 20).padding(.top, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         if let message = errorMessage {
                             Label(message, systemImage: "exclamationmark.triangle")
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -50,6 +66,7 @@ struct PlaceSearchSheet: View {
                             events: events,
                             origin: origin,
                             onPick: { choose($0) },
+                            onSet: { settingKind = $0 },
                             onPickEvent: { pickEvent($0) }
                         )
                     }
@@ -60,7 +77,7 @@ struct PlaceSearchSheet: View {
             .overlay {
                 if isResolving { ProgressView() }
             }
-            .navigationTitle("Add a place")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $search.query,
@@ -79,7 +96,6 @@ struct PlaceSearchSheet: View {
         .task { [search = self.search] in
             // Ask for Contacts access once, on first use. A "no" simply means no contact rows.
             await search.requestContactAccessIfNeeded()
-            await library.loadMyCard()
         }
         .task {
             // Only suggest events when Calendar access was already given. Opening this sheet never asks.
@@ -142,8 +158,10 @@ struct PlaceSearchSheet: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Add to Places", systemImage: "star") {
-                resolve(suggestion, thenSave: true)
+            if settingKind == nil {
+                Button("Add to Places", systemImage: "star") {
+                    resolve(suggestion, thenSave: true)
+                }
             }
         }
     }
@@ -151,6 +169,12 @@ struct PlaceSearchSheet: View {
     // MARK: Choosing
 
     private func choose(_ place: Place) {
+        if let kind = settingKind {
+            library.set(kind, to: place)
+            settingKind = nil
+            search.query = ""
+            return
+        }
         library.recordRecent(place)
         onPick(place)
         dismiss()

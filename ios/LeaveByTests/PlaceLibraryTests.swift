@@ -60,4 +60,23 @@ final class PlaceLibraryTests: XCTestCase {
         library.removeFavorite(library.favorites[0].id)
         XCTAssertTrue(library.favorites.isEmpty)
     }
+
+    func testHomeAndWorkAreSavedNamedAndListedFirst() {
+        let defaults = freshDefaults()
+        let library = PlaceLibrary(defaults: defaults)
+        library.addFavorite(place("Gym", 35.9, -86.8))
+        library.set(.work, to: place("Kraft Dr office", 36.1, -86.7))
+        library.set(.home, to: place("4020 Chartwell Ct", 35.7, -86.9))
+
+        XCTAssertEqual(library.places.map(\.title), ["Home", "Work", "Gym"])
+        XCTAssertEqual(PlaceLibrary(defaults: defaults).home?.latitude, 35.7)
+    }
+
+    func testClearingHomeRemovesIt() {
+        let library = PlaceLibrary(defaults: freshDefaults())
+        library.set(.home, to: place("House", 35.7, -86.9))
+        library.set(.home, to: nil)
+        XCTAssertNil(library.home)
+        XCTAssertTrue(library.places.isEmpty)
+    }
 }
