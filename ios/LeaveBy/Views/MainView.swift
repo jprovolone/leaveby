@@ -135,8 +135,8 @@ struct MainView: View {
 
         // Generous padding, most of it at the bottom, so the route sits above the sheet.
         let sidePadding = width * 0.15
-        let topPadding = height * 0.20
-        let bottomPadding = height * 0.60
+        let topPadding = height * 0.25
+        let bottomPadding = height * 0.35
 
         let rect = MKMapRect(
             x: centerX - width / 2 - sidePadding,

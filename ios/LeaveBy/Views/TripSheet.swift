@@ -46,38 +46,37 @@ struct TripSheet: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                if let plan = model.plan {
-                    Text("LeaveBy")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 4) {
+            if let plan = model.plan {
+                Text("LeaveBy")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
-                    Text("Leave at \(TripFormat.clockTime(plan.leaveAt))")
-                        .font(.largeTitle.bold())
-                        .monospacedDigit()
-                        .accessibilityIdentifier("leaveAtLabel")
+                Text("Leave at \(TripFormat.clockTime(plan.leaveAt))")
+                    .font(.largeTitle.bold())
+                    .monospacedDigit()
+                    .accessibilityIdentifier("leaveAtLabel")
 
-                    Text(TripFormat.summary(plan))
+                Text(TripFormat.summary(plan))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                if plan.isLate() {
+                    Label("Leave time has passed, so this arrival is at risk.", systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
-                    if plan.isLate() {
-                        Label("Leave time has passed, so this arrival is at risk.", systemImage: "exclamationmark.triangle.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(.orange)
-                    }
-                } else {
-                    Text("LeaveBy")
-                        .font(.largeTitle.bold())
-
-                    Text(statusLine)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.orange)
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text("LeaveBy")
+                    .font(.largeTitle.bold())
 
+                Text(statusLine)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
             openInMapsButton
         }
         .padding(.horizontal, 20)
