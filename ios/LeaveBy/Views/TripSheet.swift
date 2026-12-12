@@ -60,6 +60,8 @@ struct TripSheet: View {
     @State private var typedTime = ""
     @State private var typedTimeFailed = false
     @FocusState private var timeFieldFocused: Bool
+    @State private var chooseMapsApp = false
+    @State private var reminderMessage: String? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -76,6 +78,30 @@ struct TripSheet: View {
             }
         }
         .sensoryFeedback(.success, trigger: model.plan)
+        .confirmationDialog("Open route in", isPresented: $chooseMapsApp, titleVisibility: .visible) {
+            ForEach(MapsApp.allCases) { app in
+                Button(app.title) {
+                    if let trip = model.trip {
+                        MapsLauncher.open(trip, in: app)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Reminder", isPresented: reminderAlertShown) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(reminderMessage ?? "")
+        }
+    }
+
+    private var reminderAlertShown: Binding<Bool> {
+        Binding(
+            get: { reminderMessage != nil },
+            set: { shown in
+                if !shown { reminderMessage = nil }
+            }
+        )
     }
 
     // MARK: Header
@@ -132,7 +158,12 @@ struct TripSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            openInMapsButton
+            VStack(spacing: 8) {
+                openInMapsButton
+                if let plan = model.plan {
+                    reminderButton(for: plan)
+                }
+            }
         }
         .padding(16)
         .background(
@@ -159,24 +190,60 @@ struct TripSheet: View {
         }
     }
 
-    /// Hands the trip to Apple Maps. It sits in the hero card so it stays reachable at the smallest detent.
+    /// Hands the trip to a maps app. It sits in the hero card so it stays reachable at the smallest detent.
+    /// Apple Maps opens straight away. If Google Maps is installed too, it asks which one.
     private var openInMapsButton: some View {
         Button {
-            if let trip = model.trip {
-                MapsLauncher.open(trip)
+            guard let trip = model.trip else { return }
+            if MapsLauncher.googleMapsInstalled {
+                chooseMapsApp = true
+            } else {
+                MapsLauncher.open(trip, in: .apple)
             }
         } label: {
             Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                .font(.title2)
+                .font(.title3)
                 .foregroundStyle(Color.white)
-                .frame(width: 52, height: 52)
+                .frame(width: 44, height: 44)
                 .background(Circle().fill(Color.accentColor))
         }
         .buttonStyle(.plain)
         .opacity(model.trip == nil ? 0.5 : 1)
-        .accessibilityLabel("Open route in Apple Maps")
+        .accessibilityLabel("Open route in a maps app")
         .accessibilityIdentifier("openInMapsButton")
         .disabled(model.trip == nil)
+    }
+
+    /// One tap to put the leave time in Reminders, at the time or ten minutes before.
+    private func reminderButton(for plan: Plan) -> some View {
+        Menu {
+            Button("Remind me at \(TripFormat.clockTime(plan.leaveAt))") {
+                addReminder(minutesBefore: 0)
+            }
+            Button("Remind me 10 min before") {
+                addReminder(minutesBefore: 10)
+            }
+        } label: {
+            Image(systemName: "bell.fill")
+                .font(.body)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(.tertiarySystemFill)))
+        }
+        .accessibilityLabel("Add a reminder to leave")
+        .accessibilityIdentifier("reminderButton")
+    }
+
+    private func addReminder(minutesBefore: Int) {
+        guard let trip = model.trip, let plan = model.plan else { return }
+        Task {
+            do {
+                let due = try await ReminderMaker.create(trip: trip, plan: plan, minutesBefore: minutesBefore)
+                reminderMessage = "You will get a reminder at \(TripFormat.clockTime(due))."
+            } catch {
+                reminderMessage = error.localizedDescription
+            }
+        }
     }
 
     private var statusLine: String {
