@@ -63,6 +63,10 @@ struct TripSheet: View {
     @State private var chooseMapsApp = false
     @State private var reminderMessage: String? = nil
     @State private var showCalendar = false
+    @ObservedObject private var savedRoutes = SavedRouteStore.shared
+    @State private var showSavedRoutes = false
+    @State private var askRouteName = false
+    @State private var routeName = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +85,18 @@ struct TripSheet: View {
                 apply(place, to: field)
                 editing = nil
             }
+        }
+        .sheet(isPresented: $showSavedRoutes) {
+            SavedRoutesSheet(store: savedRoutes) { route in
+                use(route)
+            }
+        }
+        .alert("Save this route", isPresented: $askRouteName) {
+            TextField("Name", text: $routeName)
+            Button("Save") { saveCurrentRoute() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saves the start, stops and the routes you picked. Not the time.")
         }
         .sheet(isPresented: $showCalendar) {
             CalendarEventsSheet(model: model, location: location)
@@ -401,6 +417,26 @@ struct TripSheet: View {
                         .font(.subheadline)
                 }
                 .accessibilityIdentifier("importCalendarButton")
+
+                Button {
+                    showSavedRoutes = true
+                } label: {
+                    Label(savedRoutes.routes.isEmpty ? "Saved routes" : "Saved routes (\(savedRoutes.routes.count))",
+                          systemImage: "bookmark")
+                        .font(.subheadline)
+                }
+                .accessibilityIdentifier("savedRoutesButton")
+
+                if let trip = model.trip {
+                    Button {
+                        routeName = SavedRouteRules.suggestedName(start: trip.start, destination: trip.destination)
+                        askRouteName = true
+                    } label: {
+                        Label("Save this route", systemImage: "bookmark.fill")
+                            .font(.subheadline)
+                    }
+                    .accessibilityIdentifier("saveRouteButton")
+                }
             } header: {
                 SectionTitle(title: "Where", systemImage: "mappin.and.ellipse")
             }
@@ -659,6 +695,27 @@ struct TripSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: Saved routes
+
+    private func saveCurrentRoute() {
+        guard let trip = model.trip else { return }
+        savedRoutes.save(SavedRouteRules.makeRoute(name: routeName, trip: trip))
+    }
+
+    /// Loads a saved route. A start that was the user's location is looked up again, keeping
+    /// the same id so the routes picked for the first drive still match.
+    private func use(_ route: SavedRoute) {
+        model.apply(route)
+        tab = .trip
+        guard route.startIsCurrentLocation else { return }
+        Task {
+            if let here = await location.requestCurrentPlace() {
+                model.start = Place(id: route.start.id, name: here.name, address: here.address,
+                                    latitude: here.latitude, longitude: here.longitude)
+            }
+        }
     }
 
     // MARK: Search

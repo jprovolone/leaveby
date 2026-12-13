@@ -90,6 +90,15 @@ final class TripViewModel: ObservableObject {
         routeChoices = trip.routeChoices
     }
 
+    /// Fills in a saved route. The time and the Leave at / Arrive by choice stay as they are.
+    func apply(_ route: SavedRoute) {
+        start = route.start
+        stops = route.stops
+        destination = route.destination
+        routeChoices = route.routeChoices
+        errorMessage = nil
+    }
+
     /// Uses another of the routes offered for one drive. The plan is recalculated, so the leave time follows.
     func chooseRoute(_ index: Int, for leg: Leg) {
         guard leg.options.indices.contains(index) else { return }
