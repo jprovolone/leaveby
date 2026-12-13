@@ -195,7 +195,7 @@ struct TripSheet: View {
                 .fill(Brand.card)
         )
         .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .padding(.top, 18)
     }
 
     /// The small label above the big time.

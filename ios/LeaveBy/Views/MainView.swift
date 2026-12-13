@@ -19,11 +19,14 @@ struct MainView: View {
     /// The size of the map, so the camera knows how much of it the sheet covers.
     @State private var mapSize: CGSize = .zero
 
+    /// Height of the sheet at its smallest rest. Includes the room under the grabber.
+    static let collapsedHeight: CGFloat = 207
+
     private static var startingDetent: PresentationDetent {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-large") { return .large }
         if arguments.contains("-expanded") { return .medium }
-        return .height(195)
+        return .height(MainView.collapsedHeight)
     }
 
     var body: some View {
@@ -107,7 +110,7 @@ struct MainView: View {
         }
         .sheet(isPresented: .constant(true)) {
             TripSheet(model: model, search: search, location: location)
-                .presentationDetents([.height(195), .medium, .large], selection: $detent)
+                .presentationDetents([.height(MainView.collapsedHeight), .medium, .large], selection: $detent)
                 .presentationBackground(Color(.systemGroupedBackground))
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
@@ -175,7 +178,7 @@ struct MainView: View {
     /// How much of the map the sheet covers at its current detent. The tallest detent is framed
     /// like the middle one, because the map is barely visible there anyway.
     private var sheetCover: CGFloat {
-        if detent == .height(195) { return 195 }
+        if detent == .height(MainView.collapsedHeight) { return MainView.collapsedHeight }
         return mapSize.height * 0.5
     }
 
