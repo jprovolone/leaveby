@@ -56,6 +56,7 @@ struct TripSheet: View {
     @ObservedObject var location: LocationService
 
     @State private var tab: SheetTab = .trip
+    @State private var stopsEditMode: EditMode = .inactive
     @State private var editing: EditField? = nil
     @State private var typedTime = ""
     @State private var typedTimeFailed = false
@@ -342,7 +343,7 @@ struct TripSheet: View {
         .transition(.opacity)
         .frame(maxHeight: .infinity)
         .background(
-            HorizontalSwipe(enabled: tab != .stops) { direction in
+            HorizontalSwipe { direction in
                 step(direction)
             }
         )
@@ -554,6 +555,8 @@ struct TripSheet: View {
 
                 ForEach($model.stops) { $stop in
                     StopRow(number: model.number(of: stop), stop: $stop)
+                        // Sideways swipes belong to the tab swipe, so delete only works in Edit mode.
+                        .deleteDisabled(!stopsEditMode.isEditing)
                 }
                 .onMove { source, destination in
                     model.moveStops(from: source, to: destination)
@@ -583,12 +586,13 @@ struct TripSheet: View {
                     }
                 }
             } footer: {
-                Text("Swipe a stop to delete it, or tap Edit to reorder.")
+                Text("Tap Edit to delete or reorder stops. Swipe sideways to change pages.")
             }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(16)
         .scrollContentBackground(.hidden)
+        .environment(\.editMode, $stopsEditMode)
     }
 
     // MARK: Timeline page
