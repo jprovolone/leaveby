@@ -341,14 +341,9 @@ struct TripSheet: View {
         .id(tab)
         .transition(.opacity)
         .frame(maxHeight: .infinity)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 30).onEnded { value in
-                // The Stops rows use sideways swipes themselves.
-                guard tab != .stops else { return }
-                let across = value.translation.width
-                let down = value.translation.height
-                guard abs(across) > 60, abs(across) > abs(down) * 2 else { return }
-                step(across < 0 ? 1 : -1)
+        .background(
+            HorizontalSwipe(enabled: tab != .stops) { direction in
+                step(direction)
             }
         )
     }
