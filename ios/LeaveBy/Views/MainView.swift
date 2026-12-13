@@ -20,7 +20,7 @@ struct MainView: View {
     @State private var mapSize: CGSize = .zero
 
     /// Height of the sheet at its smallest rest. Includes the room under the grabber.
-    static let collapsedHeight: CGFloat = 207
+    static let collapsedHeight: CGFloat = 213
 
     private static var startingDetent: PresentationDetent {
         let arguments = ProcessInfo.processInfo.arguments
@@ -98,6 +98,11 @@ struct MainView: View {
         }
         .onChange(of: detent) { _, _ in
             frameRoute()
+        }
+        .task {
+            // Demo mode brings its own sample trip.
+            guard !LeaveByApp.isDemoMode else { return }
+            await model.defaultStartToCurrentLocation(using: location)
         }
         .task(id: model.trip) {
             await model.calculate()

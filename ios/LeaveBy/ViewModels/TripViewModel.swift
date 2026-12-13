@@ -152,6 +152,14 @@ final class TripViewModel: ObservableObject {
         }
     }
 
+    /// Makes the current location the start when no start has been chosen yet.
+    /// Quiet on purpose: with no permission or no fix the start stays empty and no error shows.
+    func defaultStartToCurrentLocation(using location: LocationService) async {
+        guard start == nil else { return }
+        guard let place = await location.requestCurrentPlace() else { return }
+        if start == nil { start = place }
+    }
+
     func clearError() {
         errorMessage = nil
     }
